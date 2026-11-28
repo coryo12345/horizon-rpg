@@ -4,3 +4,14 @@
 * You must make any assets you need that minecraft does not provide, or find CC0 assets online for them.
 * Abstract as much code into systems/behaviors that do not depend on the horizon code, to make updating this mod to new versions as easy as possible
     * write unit tests for these systems
+
+## Docs to reference:
+Fetch these only as needed
+
+* https://github.com/horizon-rust/horizon
+* https://playhorizon.dev/docs/make-a-mod
+* https://playhorizon.dev/docs/mod-manifest
+* https://playhorizon.dev/docs/mod-code
+* https://playhorizon.dev/docs/content-mods
+* https://playhorizon.dev/docs/test-a-mod
+* https://playhorizon.dev/docs/apis
