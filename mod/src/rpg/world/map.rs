@@ -120,6 +120,7 @@ pub fn render(plan: &WorldPlan, grid: &TerrainGrid, blocks_per_px: i32) -> Image
             PoiKind::MerchantCamp => 0x30C060,
             PoiKind::Ruin => 0x9A7A9A,
             PoiKind::Farmstead => 0xC0E060,
+            PoiKind::Dungeon => 0x8030C0,
             PoiKind::Signpost | PoiKind::Well => 0xFFFFFF,
         };
         img.disc(x, y, 2.2, 0x000000);

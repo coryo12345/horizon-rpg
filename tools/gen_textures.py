@@ -179,6 +179,37 @@ def coin(face, rim, shine, dark):
     return img
 
 
+def rod(length, tip, tip_glow, orb):
+    """A diagonal wooden rod from bottom-left, `length` pixels, with a gem tip (an orb for staves)."""
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+
+    def put(x, y, c):
+        if 0 <= x < 16 and 0 <= y < 16:
+            px[x, y] = (*c, 255)
+
+    wood, wood_dark, outline = (0x8A, 0x5A, 0x30), (0x5A, 0x3A, 0x1E), (0x2A, 0x1A, 0x0E)
+    for i in range(length):
+        x, y = 1 + i, 14 - i
+        put(x, y, wood if i % 3 else wood_dark)
+        put(x + 1, y, outline)
+        put(x, y + 1, outline)
+    hx, hy = 1 + length, 14 - length
+    # Gold band below the head.
+    put(hx - 1, hy + 1, GOLD)
+    if orb:
+        for dx, dy in [(0, -1), (1, -1), (-1, 0), (0, 0), (1, 0), (2, 0), (0, 1), (1, 1)]:
+            put(hx + dx, hy + dy, tip)
+        put(hx, hy - 1, tip_glow)
+        put(hx + 1, hy, tip_glow)
+    else:
+        put(hx, hy, tip)
+        put(hx + 1, hy - 1, tip_glow)
+        put(hx, hy - 1, tip)
+        put(hx + 1, hy, tip)
+    return img
+
+
 def main():
     out = ASSETS / "textures" / "item"
     out.mkdir(parents=True, exist_ok=True)
@@ -189,7 +220,11 @@ def main():
     for name, colours in COINS.items():
         coin(*colours).save(out / f"{name}.png")
         item_files(name)
-    print(f"wrote {len(SCHOOLS)} tomes and {len(COINS)} coins to {out}")
+    rod(9, (0xA8, 0x6A, 0xE8), (0xF0, 0xD8, 0xFF), False).save(out / "wand.png")
+    item_files("wand")
+    rod(11, (0x4A, 0xA8, 0xF0), (0xE0, 0xF8, 0xFF), True).save(out / "staff.png")
+    item_files("staff")
+    print(f"wrote {len(SCHOOLS)} tomes, {len(COINS)} coins, a wand and a staff to {out}")
 
 
 if __name__ == "__main__":

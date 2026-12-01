@@ -183,10 +183,12 @@ pub enum PoiKind {
     Well,
     /// A lone farm.
     Farmstead,
+    /// A delve: a dungeon under a small gatehouse, with a boss at the bottom.
+    Dungeon,
 }
 
 impl PoiKind {
-    pub const ALL: [PoiKind; 10] = [
+    pub const ALL: [PoiKind; 11] = [
         PoiKind::Waystone,
         PoiKind::Inn,
         PoiKind::Signpost,
@@ -197,6 +199,7 @@ impl PoiKind {
         PoiKind::Ruin,
         PoiKind::Well,
         PoiKind::Farmstead,
+        PoiKind::Dungeon,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -211,6 +214,7 @@ impl PoiKind {
             PoiKind::Ruin => "ruin",
             PoiKind::Well => "well",
             PoiKind::Farmstead => "farmstead",
+            PoiKind::Dungeon => "delve",
         }
     }
 
@@ -219,7 +223,7 @@ impl PoiKind {
         match self {
             PoiKind::Inn | PoiKind::BanditCamp | PoiKind::Farmstead => 9,
             PoiKind::MerchantCamp | PoiKind::Ruin | PoiKind::Watchtower => 6,
-            PoiKind::Shrine => 4,
+            PoiKind::Shrine | PoiKind::Dungeon => 4,
             PoiKind::Waystone | PoiKind::Signpost | PoiKind::Well => 2,
         }
     }

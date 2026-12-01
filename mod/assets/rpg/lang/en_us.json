@@ -10,5 +10,7 @@
   "item.rpg.copper_coin": "Copper Coin",
   "item.rpg.silver_coin": "Silver Coin",
   "item.rpg.gold_coin": "Gold Coin",
-  "key.rpg.journal": "Quest journal"
+  "key.rpg.journal": "Quest journal",
+  "item.rpg.wand": "Wand",
+  "item.rpg.staff": "Staff"
 }

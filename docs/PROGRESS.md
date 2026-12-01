@@ -5,9 +5,9 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-Phases 1–10 work in game: skills, abilities, magic, the generated realm, NPCs, quests and
-trading. Next: Phase 11 (adventure content: dungeons, bosses, affixed gear), then NPC polish
-(skins, travellers) and Phase 12.
+Phases 1–11 work in game: skills, abilities, magic, the generated realm, NPCs, quests,
+trading, delves with bosses, and affixed gear. Next: shrine trials, travellers on roads,
+NPC skins, then Phase 12 polish.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -189,6 +189,34 @@ trading. Next: Phase 11 (adventure content: dungeons, bosses, affixed gear), the
   doesn't reach `latest.log`, so block strings are only checked visually. All settlements
   seen so far used the Southern palette; the other four are unit-tested only.
 
+- [x] **Phase 11a: gear.** Core `rpg/loot`: rarities (Common → Legendary, 0–4 affixes), 24 bases
+      (vanilla swords, axes, bows, armour sets; the mod's `rpg:wand` and `rpg:staff`), 11
+      affixes (vanilla attributes: damage, attack speed, armour, health, speed, knockback
+      resistance, luck; the mod's: spell power, max mana, mana regen, skill XP), item level from
+      distance to the world's centre, names from affix words ("Attuned Iron Helmet", "Keen
+      Diamond Sword of the Bear", legendaries get a title). Adapter `game/gear.rs` writes name,
+      lore, attribute modifiers (with the base item's own stats) and the gear in custom data;
+      reads worn/held gear once a second into the session (`GearStats` feed mana, regen, spell
+      power and skill XP). Monsters drop gear (3.5%). Wand and staff: generated textures,
+      crafting recipes (amethyst + sticks, + gold for the staff); a plain one still channels
+      spells. `/rpg gear [rarity] [level]` (op). **Verified:** boss drops with name, lore and
+      modifiers; wearing a +18 mana helmet raised max mana to 118.
+- [x] **Phase 11b: delves and bosses.** New POI kind `Dungeon` (planner weights by road tier).
+      Core `rpg/world/build/dungeon.rs`: 7–10 rooms on a 5×5 grid (16-block cells) at y=12, a
+      spanning tree of 3-wide corridors, the boss room farthest from the entrance; three themes
+      (crypt, mine, bandit hideout) choose blocks, light, decorations, guards and loot tables; a
+      stone gatehouse with a sign over a ladder shaft. Worldgen builds it knowing the surface
+      height; only the gatehouse settles the ground. Core `rpg/boss.rs`: boss name (kingdom
+      language + theme title), level and stats, moves (summon, shockwave, curse, pounce,
+      enrage under half health). Adapter `game/delves.rs`: the boss wakes when a player nears its
+      lair (tagged with the `BOSS` attachment so it's found again), a purple boss bar for
+      everyone in the arena, moves on a cooldown with action-bar callouts; on death the delve
+      is cleared (`DELVES` level attachment), everyone hears of it, the boss drops two rare+
+      pieces, maybe a tome, and the killer gets coins; after 3 days the guards return and the
+      boss waits again. `/rpg delve` names the nearest delve, its boss and lair.
+      **Verified in game:** gatehouse shaft, rooms and corridors (hideout theme), boss spawn
+      with bar, shockwave callout, death announcement, gear + tome drops.
+
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
@@ -200,7 +228,7 @@ trading. Next: Phase 11 (adventure content: dungeons, bosses, affixed gear), the
 8. NPCs ✅ (skins, travellers pending)
 9. Quests ✅
 10. Economy ✅
-11. Adventure content
+11. Adventure content ✅ (delves, bosses, gear; trials pending)
 12. Polish
 
 ## Known issues / notes

@@ -20,6 +20,8 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::new("rpg bar <slot:integer> <ability:word>"),
         Command::new("rpg realm"),
         Command::new("rpg npcs"),
+        Command::new("rpg delve"),
+        Command::op("rpg gear [rarity:word] [level:integer]", ADMIN),
         Command::op("rpg resetcooldowns [target:player]", ADMIN),
         Command::op("rpg tome <spell:word> [tier:integer]", ADMIN),
         Command::op("rpg mana [target:player]", ADMIN),
@@ -44,6 +46,11 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("bar") => bar(cmd, source_player),
         Some("realm") => realm(host, source_player),
         Some("npcs") => super::npc::report(host, source_player),
+        Some("delve") => match source_player.and_then(|p| super::delves::describe_nearest(host, p)) {
+            Some(s) => vec![text::colored(s, GREY)],
+            None => vec![text::colored("No delve is known nearby.", RED)],
+        },
+        Some("gear") => gear(host, cmd, source_player),
         Some("resetcooldowns") => reset_cooldowns(cmd, source_player),
         Some("tome") => tome(host, cmd, source_player),
         Some("mana") => refill_mana(cmd, source_player),
@@ -194,6 +201,27 @@ fn tome(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<Playe
         vec![text::colored(format!("Gave a tome of {}.", spell.name()), GREY)]
     } else {
         vec![text::colored("Could not make the tome.", RED)]
+    }
+}
+
+fn gear(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(player) = source else { return vec![text::colored("Players only.", RED)] };
+    let rarity = match cmd.argument("rarity") {
+        Some(CommandArgumentValue::String(r)) => {
+            match crate::rpg::loot::Rarity::ALL.into_iter().find(|x| x.name().eq_ignore_ascii_case(r)) {
+                Some(x) => Some(x),
+                None => return vec![text::colored("Rarity: common, uncommon, rare, epic or legendary.", RED)],
+            }
+        }
+        _ => None,
+    };
+    let level = match cmd.argument("level") {
+        Some(CommandArgumentValue::Integer(l)) => (*l).clamp(1, 60) as u32,
+        _ => 10,
+    };
+    match super::gear::give_random(host, player, rarity, level) {
+        Some(name) => vec![text::colored(format!("Gave {name}."), GREY)],
+        None => vec![text::colored("Could not make the gear.", RED)],
     }
 }
 

@@ -31,10 +31,10 @@ fn is_undead(kind: &str) -> bool {
 }
 
 /// Casts a spell the core has already validated and paid for.
-pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8, magic_level: u32) {
+pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8, magic_level: u32, gear_power: f32) {
     let Some(ctx) = Ctx::new(host, player) else { return };
     let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return };
-    let power = spell.power(tier, magic_level);
+    let power = spell.power(tier, magic_level) * (1.0 + gear_power.max(0.0));
     let duration = spell.duration_ticks(tier);
     match spell {
         Spell::Firebolt => {

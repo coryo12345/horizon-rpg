@@ -403,7 +403,12 @@ struct FeaturePiece {
 
 impl FeaturePiece {
     fn new(feature: Feature, origin: [i32; 3]) -> Option<Self> {
-        let mut build = features::build(&feature);
+        let mut build = match feature.kind {
+            FeatureKind::Poi(PoiKind::Dungeon) => {
+                crate::rpg::world::build::dungeon::build(feature.seed, origin[1], feature.texts.first().map_or("", |s| s.as_str()))
+            }
+            _ => features::build(&feature),
+        };
         build.translate(origin);
         let (lo, hi) = build.bounds()?;
         Some(Self { feature, origin, build, bounds: BoundingBox::new(lo, hi), states: States::default() })
@@ -446,6 +451,11 @@ impl StructurePiece for FeaturePiece {
         let mut ground = self.bounds;
         ground.min[1] = self.origin[1];
         ground.max[1] = self.origin[1];
+        if self.feature.kind == FeatureKind::Poi(PoiKind::Dungeon) {
+            // Only the gatehouse sits on the ground; the rest is deep below.
+            let [x, y, z] = self.origin;
+            ground = BoundingBox::new([x - 3, y, z - 2], [x + 3, y, z + 4]);
+        }
         let adjust = match self.feature.kind {
             FeatureKind::Plaza(SettlementKind::Hamlet) | FeatureKind::Poi(PoiKind::Signpost | PoiKind::Waystone) => {
                 TerrainAdjustment::None

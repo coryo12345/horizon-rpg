@@ -8,6 +8,8 @@ pub mod abilities;
 pub mod attachments;
 pub mod client;
 pub mod commands;
+pub mod delves;
+pub mod gear;
 pub mod players;
 pub mod quests;
 pub mod shops;

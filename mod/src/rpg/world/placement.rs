@@ -40,6 +40,7 @@ pub fn feature(plan: &WorldPlan, index: &PlanIndex, anchor: Anchor) -> Option<Fe
             let texts = match p.kind {
                 PoiKind::Inn => vec![poi_inn_name(plan, id)],
                 PoiKind::Signpost => signpost_texts(plan, p.road, p.pos),
+                PoiKind::Dungeon => vec![crate::rpg::world::build::dungeon::name(seed)],
                 _ => Vec::new(),
             };
             Some(Feature { kind: FeatureKind::Poi(p.kind), seed, banner, texts })

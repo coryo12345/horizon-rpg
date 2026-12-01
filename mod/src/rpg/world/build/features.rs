@@ -43,6 +43,8 @@ pub fn build(f: &Feature) -> Build {
             PoiKind::Shrine => shrine(&mut b, &mut rng),
             PoiKind::Ruin => ruin(&mut b, &mut rng),
             PoiKind::Farmstead => farmstead(&mut b, &mut rng),
+            // Previews only: worldgen builds delves knowing the surface height.
+            PoiKind::Dungeon => return super::dungeon::build(f.seed, super::dungeon::FLOOR_Y + 60, text(0)),
         },
     }
     b
@@ -502,7 +504,10 @@ mod tests {
             assert!(a.blocks.len() > 4, "{kind:?} is tiny");
             assert_eq!(a, build(&f), "{kind:?} isn't deterministic");
             let (lo, hi) = a.bounds().unwrap();
-            assert!(hi[0] - lo[0] < 32 && hi[2] - lo[2] < 32, "{kind:?} is too big for a roadside place");
+            // Delves spread out underground; only their gatehouse is on the surface.
+            if kind != FeatureKind::Poi(PoiKind::Dungeon) {
+                assert!(hi[0] - lo[0] < 32 && hi[2] - lo[2] < 32, "{kind:?} is too big for a roadside place");
+            }
             for (_, block) in &a.blocks {
                 assert!(block.starts_with("minecraft:"), "{block}");
             }

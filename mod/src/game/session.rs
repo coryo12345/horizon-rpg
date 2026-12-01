@@ -45,6 +45,8 @@ pub struct Session {
     pub notices: Vec<Notice>,
     /// Running buffs and the game tick each ends at (not saved: they're short).
     pub buffs: Vec<(Ability, u64)>,
+    /// What worn and held gear adds (refreshed each second).
+    pub gear: crate::rpg::loot::GearStats,
 }
 
 impl Session {
@@ -124,6 +126,7 @@ impl Sessions {
             sneaking: false,
             notices: Vec::new(),
             buffs: Vec::new(),
+            gear: Default::default(),
         });
     }
 
@@ -165,6 +168,8 @@ impl Sessions {
         if amount == 0 || s.profile.skills.level(skill) >= MAX_LEVEL {
             return;
         }
+        // Gear of wisdom speeds learning.
+        let amount = ((amount as f32) * (1.0 + s.gear.xp_bonus)).round() as u64;
         let level_up = s.profile.skills.add_xp(skill, amount);
         s.dirty = true;
         s.notices.push(Notice::Xp { skill, amount });

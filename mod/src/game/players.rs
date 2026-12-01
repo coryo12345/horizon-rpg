@@ -87,6 +87,8 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
     skills::resolve_combat(host);
     regenerate_mana();
     super::quests::on_tick(host);
+    super::gear::on_tick(host);
+    super::delves::on_tick(host);
 
     let mut work = Vec::new();
     let mut mana_work = Vec::new();
@@ -230,10 +232,10 @@ fn regenerate_mana() {
     }
     for s in sessions.players.values_mut() {
         let level = s.profile.skills.level(crate::rpg::skills::Skill::Magic);
-        let max = Mana::max_for(level, 0.0);
+        let max = Mana::max_for(level, s.gear.mana);
         let before = s.mana;
         s.mana.set_max(max);
-        s.mana.regen(Mana::regen_for(level, 1.0), EVERY as f32 / 20.0);
+        s.mana.regen(Mana::regen_for(level, 1.0 + s.gear.mana_regen), EVERY as f32 / 20.0);
         if s.mana != before {
             s.mana_dirty = true;
         }

@@ -74,6 +74,7 @@ impl Hooks for Mod {
     fn server_stopped(&self, _host: &mut dyn ServerHost, _event: &mut ServerStoppedEvent) {
         game::players::on_server_stopped();
         game::npc::on_server_stopped();
+        game::delves::on_server_stopped();
     }
 
     fn entity_join_level(&self, _host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
@@ -84,6 +85,7 @@ impl Hooks for Mod {
     fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
         game::npc::on_death(event);
         game::quests::on_death(host, event);
+        game::delves::on_death(host, event);
         Flow::Continue
     }
 
@@ -144,6 +146,8 @@ impl Hooks for Mod {
     }
 
     fn living_drops(&self, host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
+        game::gear::on_living_drops(host, event);
+        game::delves::on_living_drops(host, event);
         game::magic::on_living_drops(host, event)
     }
 

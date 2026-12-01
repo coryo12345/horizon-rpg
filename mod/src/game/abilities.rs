@@ -101,7 +101,8 @@ fn use_slot(host: &mut dyn ServerHost, player: PlayerRef, slot: usize) {
             apply(host, player, ability, level, (until - now) as i32);
         }
         Ok(Activated::Spell { spell, tier, magic_level, .. }) => {
-            super::spells::cast(host, player, spell, tier, magic_level);
+            let boost = session::lock().players.get(&uuid).map_or(0.0, |s| s.gear.spell_power);
+            super::spells::cast(host, player, spell, tier, magic_level, boost);
         }
     }
 }

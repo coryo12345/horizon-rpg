@@ -361,6 +361,7 @@ fn plan_pois(
             let off = match kind {
                 PoiKind::BanditCamp => rng.range_f64(26.0, 42.0),
                 PoiKind::Farmstead | PoiKind::Ruin => rng.range_f64(14.0, 24.0),
+                PoiKind::Dungeon => rng.range_f64(18.0, 30.0),
                 PoiKind::Signpost => (road.tier.width() / 2 + 2) as f64,
                 _ => rng.range_f64(7.0, 11.0) + kind.radius() as f64,
             };
@@ -405,6 +406,7 @@ fn choose_poi(rng: &mut Rng, tier: RoadTier, temperament: Option<Temperament>, b
             (PoiKind::Well, 1.0),
             (PoiKind::BanditCamp, 0.7),
             (PoiKind::Ruin, 0.5),
+            (PoiKind::Dungeon, 0.4),
         ],
         RoadTier::Road => vec![
             (PoiKind::Waystone, 2.0),
@@ -416,6 +418,7 @@ fn choose_poi(rng: &mut Rng, tier: RoadTier, temperament: Option<Temperament>, b
             (PoiKind::BanditCamp, 1.2),
             (PoiKind::MerchantCamp, 1.0),
             (PoiKind::Ruin, 1.0),
+            (PoiKind::Dungeon, 1.0),
         ],
         RoadTier::Trail => vec![
             (PoiKind::Farmstead, 3.0),
@@ -425,6 +428,7 @@ fn choose_poi(rng: &mut Rng, tier: RoadTier, temperament: Option<Temperament>, b
             (PoiKind::Well, 1.0),
             (PoiKind::Waystone, 1.0),
             (PoiKind::Signpost, 1.0),
+            (PoiKind::Dungeon, 1.8),
         ],
     };
     for (kind, w) in &mut weights {

@@ -143,3 +143,47 @@ pub static POPULATION: AttachmentType<Population> = AttachmentType {
 pub fn chunk_of(pos: [i32; 3]) -> [i32; 2] {
     [pos[0].div_euclid(16), pos[2].div_euclid(16)]
 }
+
+/// Delves whose boss has fallen, and the day it fell (they fill up again after a few days).
+#[derive(Clone, Debug, Default)]
+pub struct Cleared(pub std::collections::BTreeMap<u16, u32>);
+
+impl Codec for Cleared {
+    fn encode(&self, w: &mut Writer) {
+        self.0.encode(w);
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        Ok(Cleared(std::collections::BTreeMap::decode(r)?))
+    }
+}
+
+pub static DELVES: AttachmentType<Cleared> = AttachmentType {
+    namespace: MOD_ID,
+    name: "delves",
+    default: Cleared::default,
+    codec: Some(AttachmentCodec { encode: encode::<Cleared>, decode: decode::<Cleared> }),
+    copy_on_death: false,
+    sync: false,
+};
+
+/// The delve a boss guards (on the boss's entity).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StoredBoss(pub Option<u16>);
+
+impl Codec for StoredBoss {
+    fn encode(&self, w: &mut Writer) {
+        self.0.encode(w);
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        Ok(StoredBoss(Option::<u16>::decode(r)?))
+    }
+}
+
+pub static BOSS: AttachmentType<StoredBoss> = AttachmentType {
+    namespace: MOD_ID,
+    name: "boss",
+    default: StoredBoss::default,
+    codec: Some(AttachmentCodec { encode: encode::<StoredBoss>, decode: decode::<StoredBoss> }),
+    copy_on_death: false,
+    sync: false,
+};

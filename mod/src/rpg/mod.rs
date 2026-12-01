@@ -9,7 +9,9 @@
 //! directory as the `rpg` module.
 pub mod abilities;
 pub mod actions;
+pub mod boss;
 pub mod economy;
+pub mod loot;
 pub mod magic;
 pub mod net;
 pub mod npc;
