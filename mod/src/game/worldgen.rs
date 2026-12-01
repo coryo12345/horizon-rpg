@@ -1,0 +1,480 @@
+//! The world plan in the world: one structure type, `rpg:realm`, asked about every overworld
+//! chunk (a structure set with spacing 1). The first ask plans the world from the seed and the
+//! generator's terrain; each chunk then gets the road columns and features anchored in it.
+//!
+//! Worldgen runs on worker threads with no `Host`: everything here is `Send + Sync`,
+//! deterministic, and keeps no mutable state but the per-seed plan cache.
+use super::log::rpg_warn;
+use crate::rpg::util::blockstate::ParsedState;
+use crate::rpg::world::build::features::{self, Feature, FeatureKind};
+use crate::rpg::world::index::{Anchor, PlanIndex, RoadColumn, chunk_of};
+use crate::rpg::world::placement;
+use crate::rpg::world::plan::{PoiKind, RoadTier, SettlementKind, WorldPlan};
+use crate::rpg::world::planner::{self, PlanConfig};
+use crate::rpg::world::terrain::TerrainSampler;
+use mod_api::{
+    BlockKey, BlockMetadata, BlockState, BoundingBox, Compound, FoundStructure, GenerationContext, HeightmapType,
+    PieceBeardifier, PieceContext, Registrar, StateConstraint, StructureError, StructurePiece, StructureType, Tag,
+    TerrainAdjustment,
+};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// A planned world and its chunk index.
+pub struct Realm {
+    pub plan: WorldPlan,
+    pub index: PlanIndex,
+}
+
+/// Plans by seed. Usually one entry; single player can open several worlds in one process.
+static PLANS: Mutex<Vec<(i64, Arc<Realm>)>> = Mutex::new(Vec::new());
+
+/// Block keys for every block the generators use, resolved at startup.
+static BLOCKS: OnceLock<HashMap<&'static str, BlockKey>> = OnceLock::new();
+
+pub fn register(r: &mut dyn Registrar) {
+    let mut keys = HashMap::new();
+    for id in features::block_ids().into_iter().chain(placement::paving_block_ids()) {
+        keys.insert(id, r.block_key(id));
+    }
+    let _ = BLOCKS.set(keys);
+    r.register_structure_type("realm", RealmType);
+}
+
+/// The plan for a seed, if it has been made in this process.
+pub fn realm_for(seed: i64) -> Option<Arc<Realm>> {
+    PLANS.lock().ok()?.iter().find(|(s, _)| *s == seed).map(|(_, r)| r.clone())
+}
+
+/// Terrain queries through the generator: deterministic for the seed, valid anywhere.
+struct GenTerrain<'a> {
+    ctx: &'a mut dyn GenerationContext,
+}
+
+impl TerrainSampler for GenTerrain<'_> {
+    fn surface(&mut self, x: i32, z: i32) -> i32 {
+        self.ctx.base_height(x, z, HeightmapType::WorldSurfaceWg)
+    }
+    fn is_water(&mut self, x: i32, z: i32) -> bool {
+        // The water surface stands above the sea floor where there's water.
+        self.ctx.base_height(x, z, HeightmapType::WorldSurfaceWg) > self.ctx.base_height(x, z, HeightmapType::OceanFloorWg)
+    }
+    fn sea_level(&self) -> i32 {
+        self.ctx.sea_level()
+    }
+}
+
+/// The realm for this generation context's world, planning it on first use.
+fn realm(ctx: &mut dyn GenerationContext) -> Option<Arc<Realm>> {
+    let seed = ctx.seed();
+    let mut plans = PLANS.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((_, r)) = plans.iter().find(|(s, _)| *s == seed) {
+        return Some(r.clone());
+    }
+    // Plan while holding the lock: other workers wait once, rather than all planning.
+    let started = std::time::Instant::now();
+    let plan = planner::plan(seed as u64, &mut GenTerrain { ctx }, &PlanConfig::default());
+    let index = PlanIndex::build(&plan);
+    eprintln!(
+        "[rpg] planned the realm in {:?}: {} kingdoms, {} settlements, {} roads, {} places",
+        started.elapsed(),
+        plan.kingdoms.len(),
+        plan.settlements.len(),
+        plan.roads.len(),
+        plan.pois.len()
+    );
+    let realm = Arc::new(Realm { plan, index });
+    plans.push((seed, realm.clone()));
+    Some(realm)
+}
+
+struct RealmType;
+
+impl StructureType for RealmType {
+    fn find_generation_point(&self, ctx: &mut dyn GenerationContext) -> Option<FoundStructure> {
+        // The overworld only (other dimensions have other shapes and no plan).
+        if ctx.min_y() != -64 || ctx.sea_level() != 63 {
+            return None;
+        }
+        let chunk = ctx.chunk();
+        let reach = PlanConfig::default().radius + 160;
+        if (chunk.x * 16).abs() > reach || (chunk.z * 16).abs() > reach {
+            return None;
+        }
+        let realm = realm(ctx)?;
+        let key = [chunk.x, chunk.z];
+        let mut pieces: Vec<Arc<dyn StructurePiece>> = Vec::new();
+        let roads = realm.index.roads_in(key);
+        if !roads.is_empty() {
+            pieces.push(Arc::new(RoadPiece::new(key, roads.to_vec(), ctx.min_y(), ctx.max_y())));
+        }
+        for &anchor in realm.index.anchors_in(key) {
+            let Some(feature) = placement::feature(&realm.plan, anchor) else { continue };
+            let at = match anchor {
+                Anchor::Settlement(id) => realm.plan.settlement(id).map(|s| s.center),
+                Anchor::Poi(id) => realm.plan.pois.get(id as usize).map(|p| p.pos),
+            };
+            let Some(at) = at else { continue };
+            // The plan's grid is coarse: if the exact spot is water, use the nearest dry ground.
+            let Some([x, z]) = dry_ground(ctx, at, 16) else { continue };
+            // The floor replaces the ground's top block.
+            let y = ctx.base_height(x, z, HeightmapType::WorldSurfaceWg) - 1;
+            if let Some(piece) = FeaturePiece::new(feature, [x, y, z]) {
+                pieces.push(Arc::new(piece));
+            }
+        }
+        if pieces.is_empty() {
+            return None;
+        }
+        let position = [chunk.x * 16 + 8, ctx.sea_level(), chunk.z * 16 + 8];
+        Some(FoundStructure { position, pieces })
+    }
+
+    fn load_piece(&self, _metadata: &dyn BlockMetadata, tag: &Compound) -> Result<Arc<dyn StructurePiece>, StructureError> {
+        match get_int(tag, "k")? {
+            0 => Ok(Arc::new(RoadPiece::load(tag)?)),
+            1 => Ok(Arc::new(FeaturePiece::load(tag)?)),
+            other => Err(StructureError(format!("unknown realm piece kind {other}"))),
+        }
+    }
+}
+
+/// The nearest column within `reach` blocks whose surface isn't water, searching outwards.
+fn dry_ground(ctx: &mut dyn GenerationContext, at: [i32; 2], reach: i32) -> Option<[i32; 2]> {
+    let mut is_dry = |x: i32, z: i32| {
+        ctx.base_height(x, z, HeightmapType::WorldSurfaceWg) <= ctx.base_height(x, z, HeightmapType::OceanFloorWg)
+    };
+    if is_dry(at[0], at[1]) {
+        return Some(at);
+    }
+    for r in (4..=reach).step_by(4) {
+        for i in 0..8 {
+            let a = i as f64 * std::f64::consts::FRAC_PI_4;
+            let p = [at[0] + (a.cos() * r as f64) as i32, at[1] + (a.sin() * r as f64) as i32];
+            if is_dry(p[0], p[1]) {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+// ---- block resolution ----
+
+/// Resolves block-state strings to states, caching per piece (a piece uses a few dozen).
+#[derive(Default)]
+struct States {
+    cache: Mutex<HashMap<&'static str, Option<BlockState>>>,
+}
+
+impl States {
+    fn get(&self, meta: &dyn BlockMetadata, s: &'static str) -> Option<BlockState> {
+        let mut cache = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(found) = cache.get(s) {
+            return *found;
+        }
+        let parsed = ParsedState::parse(s);
+        let key = BLOCKS.get().and_then(|b| b.get(parsed.block)).copied();
+        let state = key.and_then(|key| {
+            let props: Vec<StateConstraint> = s
+                .split_once('[')
+                .map(|(_, rest)| rest.trim_end_matches(']'))
+                .into_iter()
+                .flat_map(|p| p.split(','))
+                .filter_map(|kv| kv.split_once('='))
+                .map(|(k, v)| StateConstraint::new(k, v))
+                .collect();
+            BlockState::of(meta, key, &props).ok()
+        });
+        if state.is_none() {
+            rpg_warn!("unknown block state {s}");
+        }
+        cache.insert(s, state);
+        state
+    }
+}
+
+impl States {
+    /// Resolves every string up front, so writing needn't hold the metadata borrow.
+    fn resolve_all(&self, ctx: &dyn PieceContext, strings: impl IntoIterator<Item = &'static str>) -> HashMap<&'static str, BlockState> {
+        let meta = ctx.metadata();
+        strings.into_iter().filter_map(|s| self.get(meta, s).map(|st| (s, st))).collect()
+    }
+}
+
+impl std::fmt::Debug for States {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("States")
+    }
+}
+
+// ---- roads ----
+
+#[derive(Debug)]
+struct RoadPiece {
+    chunk: [i32; 2],
+    columns: Vec<RoadColumn>,
+    min_y: i32,
+    max_y: i32,
+    states: States,
+}
+
+impl RoadPiece {
+    fn new(chunk: [i32; 2], columns: Vec<RoadColumn>, min_y: i32, max_y: i32) -> Self {
+        Self { chunk, columns, min_y, max_y, states: States::default() }
+    }
+
+    fn load(tag: &Compound) -> Result<Self, StructureError> {
+        let chunk = [get_int(tag, "cx")?, get_int(tag, "cz")?];
+        let packed = get_ints(tag, "cols")?;
+        let columns = packed
+            .chunks_exact(3)
+            .map(|c| RoadColumn {
+                x: chunk[0] * 16 + (c[0] & 15),
+                z: chunk[1] * 16 + (c[0] >> 4 & 15),
+                tier: match c[1] {
+                    0 => RoadTier::Highway,
+                    1 => RoadTier::Road,
+                    _ => RoadTier::Trail,
+                },
+                offset: c[2] as u8,
+            })
+            .collect();
+        Ok(Self::new(chunk, columns, get_int(tag, "y0")?, get_int(tag, "y1")?))
+    }
+}
+
+impl StructurePiece for RoadPiece {
+    fn bounding_box(&self) -> BoundingBox {
+        let (x, z) = (self.chunk[0] * 16, self.chunk[1] * 16);
+        BoundingBox::new([x, self.min_y, z], [x + 15, self.max_y, z + 15])
+    }
+
+    fn post_process(&self, ctx: &mut dyn PieceContext) -> Result<(), StructureError> {
+        let mut wanted: Vec<&'static str> = vec!["minecraft:air", "minecraft:spruce_fence", "minecraft:lantern[hanging=false]"];
+        for col in &self.columns {
+            let p = placement::paving(col);
+            wanted.extend([p.surface, p.deck]);
+            wanted.extend(p.rail);
+        }
+        let states = self.states.resolve_all(&*ctx, wanted);
+        let state = |s: &'static str| states.get(s).copied();
+        let air = state("minecraft:air");
+        let water = BLOCKS.get().and_then(|b| b.get("minecraft:water")).map(|k| ctx.state(*k));
+        for col in &self.columns {
+            let Some(top) = ctx.height(HeightmapType::WorldSurfaceWg, col.x, col.z) else { continue };
+            let ground = top - 1;
+            let paving = placement::paving(col);
+            let below = ctx.block([col.x, ground, col.z]);
+            let is_water = below.is_some() && below == water;
+            if is_water {
+                // A bridge: the deck one above the water, rails at the edges.
+                if let Some(deck) = state(paving.deck) {
+                    ctx.set_block([col.x, ground + 1, col.z], deck);
+                }
+                if let Some(rail) = paving.rail.and_then(state) {
+                    ctx.set_block([col.x, ground + 2, col.z], rail);
+                }
+                continue;
+            }
+            if let Some(surface) = state(paving.surface) {
+                ctx.set_block([col.x, ground, col.z], surface);
+            }
+            // Clear plants standing on the road.
+            if let Some(air) = air {
+                for y in [top, top + 1] {
+                    if let Some(b) = ctx.block([col.x, y, col.z])
+                        && !ctx.is_air(b)
+                        && !ctx.solid_render(b)
+                    {
+                        ctx.set_block([col.x, y, col.z], air);
+                    }
+                }
+            }
+            if paving.lamp {
+                for y in 1..=3 {
+                    if let Some(post) = state("minecraft:spruce_fence") {
+                        ctx.set_block([col.x, ground + y, col.z], post);
+                    }
+                }
+                if let Some(lamp) = state("minecraft:lantern[hanging=false]") {
+                    ctx.set_block([col.x, ground + 4, col.z], lamp);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn add_additional_save_data(&self, tag: &mut Compound) {
+        tag.insert("k".into(), Tag::Int(0));
+        tag.insert("cx".into(), Tag::Int(self.chunk[0]));
+        tag.insert("cz".into(), Tag::Int(self.chunk[1]));
+        tag.insert("y0".into(), Tag::Int(self.min_y));
+        tag.insert("y1".into(), Tag::Int(self.max_y));
+        let packed: Vec<i32> = self
+            .columns
+            .iter()
+            .flat_map(|c| [(c.x & 15) | ((c.z & 15) << 4), c.tier as i32, c.offset as i32])
+            .collect();
+        tag.insert("cols".into(), Tag::IntArray(packed));
+    }
+}
+
+// ---- features ----
+
+#[derive(Debug)]
+struct FeaturePiece {
+    feature: Feature,
+    origin: [i32; 3],
+    /// The built blocks, rebuilt from `feature` when loaded.
+    build: crate::rpg::world::build::Build,
+    bounds: BoundingBox,
+    states: States,
+}
+
+impl FeaturePiece {
+    fn new(feature: Feature, origin: [i32; 3]) -> Option<Self> {
+        let mut build = features::build(&feature);
+        build.translate(origin);
+        let (lo, hi) = build.bounds()?;
+        Some(Self { feature, origin, build, bounds: BoundingBox::new(lo, hi), states: States::default() })
+    }
+
+    fn load(tag: &Compound) -> Result<Self, StructureError> {
+        let kind_tag = get_int(tag, "f")?;
+        let kind = features::all_kinds()
+            .get(kind_tag as usize)
+            .copied()
+            .ok_or_else(|| StructureError(format!("unknown feature {kind_tag}")))?;
+        let seed = get_long(tag, "seed")? as u64;
+        let banner = get_int(tag, "banner")? as u32;
+        let texts = match tag.get(&"texts".into()) {
+            Some(Tag::List(list)) => list
+                .iter()
+                .filter_map(|t| match t {
+                    Tag::String(s) => s.to_string().ok(),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        let origin = [get_int(tag, "x")?, get_int(tag, "y")?, get_int(tag, "z")?];
+        Self::new(Feature { kind, seed, banner, texts }, origin).ok_or_else(|| StructureError("empty feature".into()))
+    }
+}
+
+impl StructurePiece for FeaturePiece {
+    fn bounding_box(&self) -> BoundingBox {
+        self.bounds
+    }
+
+    fn beardifier(&self) -> Option<PieceBeardifier> {
+        // Settle the ground under the footprint to the floor's level.
+        let mut ground = self.bounds;
+        ground.min[1] = self.origin[1];
+        ground.max[1] = self.origin[1];
+        let adjust = match self.feature.kind {
+            FeatureKind::Plaza(SettlementKind::Hamlet) | FeatureKind::Poi(PoiKind::Signpost | PoiKind::Waystone) => {
+                TerrainAdjustment::None
+            }
+            _ => TerrainAdjustment::BeardThin,
+        };
+        Some(PieceBeardifier::new(ground, adjust, 0))
+    }
+
+    fn post_process(&self, ctx: &mut dyn PieceContext) -> Result<(), StructureError> {
+        let area = ctx.chunk_box();
+        let states = self.states.resolve_all(&*ctx, self.build.blocks.iter().map(|(_, b)| *b));
+        for (pos, block) in &self.build.blocks {
+            if !area.is_inside(*pos) {
+                continue;
+            }
+            if let Some(state) = states.get(block) {
+                ctx.set_block(*pos, *state);
+            }
+        }
+        for sign in &self.build.signs {
+            if area.is_inside(sign.pos) {
+                ctx.block_entity(sign.pos, sign_nbt(&sign.lines));
+            }
+        }
+        for chest in &self.build.chests {
+            if area.is_inside(chest.pos) {
+                let nbt: Compound = [
+                    ("id".into(), Tag::String("minecraft:chest".into())),
+                    ("LootTable".into(), Tag::String(chest.loot_table.into())),
+                    ("LootTableSeed".into(), Tag::Long(self.feature.seed as i64 ^ chest.pos[0] as i64)),
+                ]
+                .into();
+                ctx.block_entity(chest.pos, nbt);
+            }
+        }
+        for spawn in &self.build.spawns {
+            let block = [spawn.pos[0].floor() as i32, spawn.pos[1] as i32, spawn.pos[2].floor() as i32];
+            if area.is_inside(block) {
+                let pos = Tag::List(spawn.pos.iter().map(|v| Tag::Double(v.to_bits())).collect());
+                let nbt: Compound = [
+                    ("id".into(), Tag::String(spawn.kind.into())),
+                    ("Pos".into(), pos),
+                    ("PersistenceRequired".into(), Tag::Byte(1)),
+                    ("horizon:finalize".into(), Tag::Byte(1)),
+                ]
+                .into();
+                ctx.entity(nbt);
+            }
+        }
+        Ok(())
+    }
+
+    fn add_additional_save_data(&self, tag: &mut Compound) {
+        let kind = features::all_kinds().iter().position(|k| *k == self.feature.kind).unwrap_or(0);
+        tag.insert("k".into(), Tag::Int(1));
+        tag.insert("f".into(), Tag::Int(kind as i32));
+        tag.insert("seed".into(), Tag::Long(self.feature.seed as i64));
+        tag.insert("banner".into(), Tag::Int(self.feature.banner as i32));
+        tag.insert("texts".into(), Tag::List(self.feature.texts.iter().map(|t| Tag::String(t.as_str().into())).collect()));
+        tag.insert("x".into(), Tag::Int(self.origin[0]));
+        tag.insert("y".into(), Tag::Int(self.origin[1]));
+        tag.insert("z".into(), Tag::Int(self.origin[2]));
+    }
+}
+
+/// A sign's block entity: the same text on both faces.
+fn sign_nbt(lines: &[String]) -> Compound {
+    let messages = || {
+        Tag::List((0..4).map(|i| Tag::String(lines.get(i).map(String::as_str).unwrap_or("").into())).collect())
+    };
+    let face = || Tag::Compound([("messages".into(), messages())].into());
+    [
+        ("id".into(), Tag::String("minecraft:sign".into())),
+        ("front_text".into(), face()),
+        ("back_text".into(), face()),
+    ]
+    .into()
+}
+
+fn get_int(tag: &Compound, key: &str) -> Result<i32, StructureError> {
+    match tag.get(&key.into()) {
+        Some(Tag::Int(v)) => Ok(*v),
+        _ => Err(StructureError(format!("missing {key}"))),
+    }
+}
+
+fn get_long(tag: &Compound, key: &str) -> Result<i64, StructureError> {
+    match tag.get(&key.into()) {
+        Some(Tag::Long(v)) => Ok(*v),
+        _ => Err(StructureError(format!("missing {key}"))),
+    }
+}
+
+fn get_ints(tag: &Compound, key: &str) -> Result<Vec<i32>, StructureError> {
+    match tag.get(&key.into()) {
+        Some(Tag::IntArray(v)) => Ok(v.clone()),
+        _ => Err(StructureError(format!("missing {key}"))),
+    }
+}
+
+/// Where a block position's chunk is (for callers outside worldgen).
+pub fn chunk_key(x: i32, z: i32) -> [i32; 2] {
+    chunk_of(x, z)
+}

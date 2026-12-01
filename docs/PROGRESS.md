@@ -5,8 +5,8 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 6: World plan** core done (tested, previewed). Next: Phase 7, placing it in the
-world.
+**Phase 7: Placement** v1 works in game (roads, plazas, roadside places). Next: settlement
+layouts and the building composer.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -93,11 +93,29 @@ world.
       worldmap -- <seed> <out.ppm>` (renders over fake noise terrain). Planning takes ~5 ms
       after sampling.
 
-### Next up (Phase 7: placement)
-- [ ] `TerrainSampler` over `GenerationContext::base_height` (land/water from surface vs
-      ocean floor heightmaps); global plan cache per seed; save plan to a level attachment.
-- [ ] Structure type `rpg:realm` in a spacing-1 structure set; per-chunk pieces for roads,
-      POIs and settlements (start with plazas and markers, then the building composer).
+- [x] **Phase 7 placement v1.** Structure type `rpg:realm` (`data/rpg/worldgen/structure/
+      realm.json`, structure set with spacing 1) asks every overworld chunk. First ask plans
+      the world through `GenerationContext::base_height` (water = surface above ocean floor)
+      and caches it per seed (`game/worldgen.rs`). Core `rpg/world/index.rs` (chunk → road
+      columns and anchors), `rpg/world/build/` (voxel builder + generators for plazas and all
+      10 roadside places, with signs, loot chests and mobs), `rpg/world/placement.rs`
+      (feature per anchor, inn names, signpost destinations, road paving per tier with
+      bridges and highway lamps). Road pieces pave at the surface heightmap; feature pieces
+      rebuild from saved params and flatten the ground with a beardifier; features on water
+      shift to the nearest dry ground. `/rpg realm` lists kingdoms, nearest settlements and
+      places. **Verified in game** (new world): highways with lamp posts, roads, town and
+      capital plazas with fountains, the starter village's plaza and well, a merchant camp
+      with tents, chest and trader llama.
+
+### Next up (Phase 7b: settlements)
+- [ ] Settlement layout: streets from the plaza to the roads that arrive, plots along them
+      (rpg/world/settlement).
+- [ ] Building composer: footprints × floors × wall style × roof × function, palettes by
+      culture and local ground (rpg/world/building).
+- [ ] Persist the plan to a level attachment (server systems need it after restarts).
+- Known: trees can grow beside/onto roadside places after placement (vegetation runs after
+  structures); camps now use path/gravel floors. Roads stop at 80% of a settlement's radius
+  until streets join them.
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
@@ -106,7 +124,7 @@ world.
 4. Abilities ✅
 5. Magic ✅ (gear pending)
 6. World plan ✅ (core)
-7. Placement (realm structure type, roads, buildings)
+7. Placement (v1 ✅; settlements and buildings next)
 8. NPCs
 9. Quests
 10. Economy

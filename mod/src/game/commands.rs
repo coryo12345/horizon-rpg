@@ -18,6 +18,7 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::new("rpg skills [target:player]"),
         Command::new("rpg popups <on:boolean>"),
         Command::new("rpg bar <slot:integer> <ability:word>"),
+        Command::new("rpg realm"),
         Command::op("rpg resetcooldowns [target:player]", ADMIN),
         Command::op("rpg tome <spell:word> [tier:integer]", ADMIN),
         Command::op("rpg mana [target:player]", ADMIN),
@@ -40,6 +41,7 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("skills") => skills(host, cmd, source_player),
         Some("popups") => popups(cmd, source_player),
         Some("bar") => bar(cmd, source_player),
+        Some("realm") => realm(host, source_player),
         Some("resetcooldowns") => reset_cooldowns(cmd, source_player),
         Some("tome") => tome(host, cmd, source_player),
         Some("mana") => refill_mana(cmd, source_player),
@@ -201,4 +203,38 @@ fn refill_mana(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> 
         s.mana_dirty = true;
     }
     vec![text::colored("Mana refilled.", GREY)]
+}
+
+/// The kingdoms and settlements of this world, nearest first.
+fn realm(host: &mut dyn ServerHost, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(player) = source else { return vec![text::colored("Players only.", RED)] };
+    let Some(level) = player.level(host) else { return vec![] };
+    let Some(seed) = level.seed(host) else { return vec![] };
+    let Some(realm) = super::worldgen::realm_for(seed) else {
+        return vec![text::colored("The realm hasn't been planned in this world yet (only new worlds have it).", RED)];
+    };
+    let here = player.entity().position(host).map_or([0, 0], |p| [p[0] as i32, p[2] as i32]);
+    let plan = &realm.plan;
+    let mut lines = vec![text::bold("The Realm", GOLD)];
+    for k in &plan.kingdoms {
+        let cap = &plan.settlements[k.capital as usize];
+        lines.push(text::line([
+            text::bold(format!("{} ", k.full_name()), k.colors[0] | 0x404040),
+            text::colored(format!("({}) capital {} at {}, {}", k.temperament.name(), cap.name, cap.center[0], cap.center[1]), GREY),
+        ]));
+    }
+    let mut near: Vec<_> = plan.settlements.iter().collect();
+    near.sort_by(|a, b| crate::rpg::world::plan::dist(a.center, here).total_cmp(&crate::rpg::world::plan::dist(b.center, here)));
+    lines.push(text::colored("Nearest settlements:", WHITE));
+    for s in near.iter().take(6) {
+        let d = crate::rpg::world::plan::dist(s.center, here) as i32;
+        lines.push(text::colored(format!("  {} {} at {}, {} ({d} blocks)", s.kind.name(), s.name, s.center[0], s.center[1]), GREY));
+    }
+    let mut pois: Vec<_> = plan.pois.iter().collect();
+    pois.sort_by(|a, b| crate::rpg::world::plan::dist(a.pos, here).total_cmp(&crate::rpg::world::plan::dist(b.pos, here)));
+    lines.push(text::colored("Nearest places:", WHITE));
+    for p in pois.iter().take(4) {
+        lines.push(text::colored(format!("  {} at {}, {}", p.kind.name(), p.pos[0], p.pos[1]), GREY));
+    }
+    lines
 }

@@ -24,6 +24,7 @@ impl Hooks for Mod {
         game::registry::register(registrar);
         game::client::keys::register(registrar);
         game::net::register(registrar);
+        game::worldgen::register(registrar);
     }
 
     fn gui_render_post(&self, host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
