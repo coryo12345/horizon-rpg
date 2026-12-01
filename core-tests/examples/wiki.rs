@@ -301,7 +301,7 @@ fn adventure() -> String {
         let _ = writeln!(s, "| {} | {} | {} | {} |", t.noun(), mobs.join(", "), t.boss().trim_start_matches("minecraft:").replace('_', " "), t.boss_titles().join(", "));
     }
     s.push_str("\n## Bosses\n\nA boss wakes when you reach its room: a named creature with a boss bar, much more health and armour, and moves it uses every few seconds: summoning help, a shockwave that throws you back, a curse (wither and slowness), a pounce onto whoever is farthest, and once below half health, a rage. Its level grows with distance from the world's centre. When it falls, everyone hears of it; it drops two pieces of rare-or-better gear, maybe a tome, and coins for whoever struck last. ");
-    let _ = writeln!(s, "After a few days ({} by default) the guards return and the boss waits again.\n", 3);
+    let _ = writeln!(s, "After a few days ({} by default) the delve resets when someone next comes to its entrance: the guards return, every chest is refilled with fresh loot (a broken chest is put back), and the boss waits again.\n", 3);
     let _ = writeln!(s, "Coins from a level-10 boss: around {}.\n", economy::price_words(boss::coin_reward(10, &mut rpg_core_tests::rpg::util::rng::Rng::new(1))));
     s.push_str("## Shrine trials\n\nRight-click a wayside shrine's altar (on easy difficulty or harder) to call down 3 or 4 waves of foes around it. Stay within 24 blocks and survive them all to earn a ten-minute blessing, coins, and sometimes gear. Each shrine blesses each player once a day.\n\n| Blessing | Effects |\n|---|---|\n");
     for b in Blessing::ALL {

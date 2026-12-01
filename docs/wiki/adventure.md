@@ -14,7 +14,7 @@ A delve is a dungeon under a small stone gatehouse by the road. A ladder leads d
 
 ## Bosses
 
-A boss wakes when you reach its room: a named creature with a boss bar, much more health and armour, and moves it uses every few seconds: summoning help, a shockwave that throws you back, a curse (wither and slowness), a pounce onto whoever is farthest, and once below half health, a rage. Its level grows with distance from the world's centre. When it falls, everyone hears of it; it drops two pieces of rare-or-better gear, maybe a tome, and coins for whoever struck last. After a few days (3 by default) the guards return and the boss waits again.
+A boss wakes when you reach its room: a named creature with a boss bar, much more health and armour, and moves it uses every few seconds: summoning help, a shockwave that throws you back, a curse (wither and slowness), a pounce onto whoever is farthest, and once below half health, a rage. Its level grows with distance from the world's centre. When it falls, everyone hears of it; it drops two pieces of rare-or-better gear, maybe a tome, and coins for whoever struck last. After a few days (3 by default) the delve resets when someone next comes to its entrance: the guards return, every chest is refilled with fresh loot (a broken chest is put back), and the boss waits again.
 
 Coins from a level-10 boss: around 1 gold, 4 silver, 8 copper.
 

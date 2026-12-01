@@ -291,6 +291,10 @@ balance, server guide), settlement walls and gates.
       coins to its killer (the same path counts hunt-quest kills), and a cleared delve refills
       after its reset days (guards repopulated, boss waiting again).
 
+- [x] Delve chests restock on reset (`dungeon::chests` lists them; `delves::restock` gives each a
+      fresh loot table and seed, and puts back any chest that was broken). **Verified in game:**
+      an emptied boss chest and a broken one both came back with loot after the reset.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.
