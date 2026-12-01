@@ -8,7 +8,7 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
-    ClientHost, ClientTickPostEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
+    ClientHost, ClientTickPostEvent, GuiRenderPostEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
     RegistrationContext, PlayerBrewedPotionEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
@@ -23,6 +23,11 @@ impl Hooks for Mod {
     fn register(&self, registrar: &mut dyn Registrar, _context: &RegistrationContext) {
         game::registry::register(registrar);
         game::client::keys::register(registrar);
+        game::net::register(registrar);
+    }
+
+    fn gui_render_post(&self, host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
+        game::client::hud::render(host, event);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {

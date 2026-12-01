@@ -5,8 +5,8 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 3: UI.** Character sheet is done and verified. Next: payloads, then Phase 4
-(abilities).
+**Phase 4: Abilities**, first cut done and partly verified. Next: test the rest, then
+Phase 5 (magic).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -42,16 +42,33 @@ build and test is `docs/DEVELOPMENT.md`.
       skill's rank, XP, description, passives; click to select). Layout and text wrapping in
       core `rpg/ui`. **Verified in game** (screenshots: opens on K, click selects, Esc closes).
 
-### Next up (Phase 3, continued)
+- [x] Networking (`game/net.rs`): one serverbound channel `rpg:request` carrying core
+      `rpg::net::Request` bytes (protocol `"1"`), handled on the main thread. Client input
+      hooks queue requests in `client::state.outbox`, sent at the client tick.
+- [x] **Phase 4 abilities (first cut).** Core `rpg/abilities`: 11 abilities (Leap, Dash, Super
+      Breaker, Tree Feller, Giga Drill, Bountiful Harvest, Blade Flurry, Skull Splitter,
+      Volley, Berserk, Shield Wall) with unlock levels, scaling, cooldowns; 5-slot ability bar
+      saved in the profile; activation validated server-side. New abilities auto-assign to
+      the bar on unlock with a chat announcement. Adapter `game/abilities.rs` applies effects
+      (velocity, status effects, AoE strikes, arrow fan, area harvest + replant, Tree Feller BFS).
+      Keys `Z X C V B`; HUD ability bar with cooldown sweep; character sheet lists a skill's
+      abilities and equips/unequips on click.
+      **Verified in game:** Leap (moves player, cooldown shown), equip Super Breaker from the
+      sheet, Super Breaker = haste + triple drops.
+      Not yet play-tested: Dash, Tree Feller, Giga Drill, Bountiful Harvest, Blade Flurry,
+      Skull Splitter, Volley, Berserk, Shield Wall.
+
+### Next up
+- [ ] `/rpg bar <slot> <ability>` and `/rpg cooldowns` admin commands, then play-test the
+      untested abilities.
 - [ ] Break-speed passive (`player_break_speed`, both sides; client uses `client::state`).
-- [ ] Typed payloads for client requests (needed for abilities).
-- [ ] HUD layer (ability bar + mana come with phases 4–5).
+- [ ] Phase 5: magic (mana, spells, tomes, gear attributes, spellbook page).
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
-3. UI framework + keybinds (in progress)
-4. Abilities
+3. UI framework + keybinds ✅
+4. Abilities (in progress)
 5. Magic
 6. World plan
 7. Placement (realm structure type, roads, buildings)

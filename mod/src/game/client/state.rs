@@ -1,7 +1,10 @@
 //! What the client knows: its own synced profile (refreshed each client tick, since draw hooks
 //! get a read-only host that can't reach attachments) and the UI's state.
 use crate::game::attachments::PROFILE;
+use crate::rpg::abilities::Ability;
+use crate::rpg::net::Request;
 use crate::rpg::profile::PlayerProfile;
+use crate::rpg::ui::Rect;
 use crate::rpg::skills::Skill;
 use mod_api::{ClientHost, Holder};
 use std::sync::{Mutex, MutexGuard};
@@ -22,6 +25,12 @@ pub struct ClientState {
     pub close_requested: bool,
     /// The GUI size at the last draw, for input hooks (which aren't told it).
     pub screen_size: [f32; 2],
+    /// The local level's game time at the last client tick (for cooldowns).
+    pub now: u64,
+    /// Clickable ability rows drawn on the character sheet's last frame.
+    pub ability_hits: Vec<(Rect, Ability)>,
+    /// Requests from input hooks (shared host), sent at the next client tick.
+    pub outbox: Vec<Request>,
 }
 
 static STATE: Mutex<ClientState> = Mutex::new(ClientState {
@@ -30,6 +39,9 @@ static STATE: Mutex<ClientState> = Mutex::new(ClientState {
     selected_skill: Skill::Mining,
     close_requested: false,
     screen_size: [0.0, 0.0],
+    now: 0,
+    ability_hits: Vec::new(),
+    outbox: Vec::new(),
 });
 
 pub fn lock() -> MutexGuard<'static, ClientState> {
@@ -43,5 +55,8 @@ pub fn refresh_profile(host: &mut dyn ClientHost) {
         return;
     };
     let profile = PROFILE.get_existing(host.attachments(), Holder::Player(player.uuid())).ok().flatten();
-    lock().profile = profile;
+    let now = player.level(host).and_then(|l| l.game_time(host)).unwrap_or(0).max(0) as u64;
+    let mut s = lock();
+    s.profile = profile;
+    s.now = now;
 }

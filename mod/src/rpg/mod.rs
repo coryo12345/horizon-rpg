@@ -7,6 +7,8 @@
 //!
 //! Paths inside the core use `crate::rpg::…`: the mod and the test harness both mount this
 //! directory as the `rpg` module.
+pub mod abilities;
+pub mod net;
 pub mod profile;
 pub mod skills;
 pub mod ui;

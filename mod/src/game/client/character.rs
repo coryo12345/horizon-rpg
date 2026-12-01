@@ -3,6 +3,8 @@
 use super::draw::{self, GOLD, ROW_HOVER, ROW_SELECTED, TEXT, TEXT_DIM};
 use super::state;
 use crate::game::registry;
+use crate::rpg::abilities::Ability;
+use crate::rpg::net::Request;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::skills::{Rank, Skill, curve, perks};
 use crate::rpg::ui::character::CharacterLayout;
@@ -23,7 +25,8 @@ pub fn render(_host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2
     for (i, skill) in Skill::ALL.into_iter().enumerate() {
         skill_row(draw, layout.rows[i], &profile, skill, skill == selected, layout.rows[i].contains(mouse));
     }
-    detail(draw, layout.detail, &profile, selected);
+    let hits = detail(draw, layout.detail, &profile, selected, mouse);
+    state::lock().ability_hits = hits;
 }
 
 fn header(draw: &mut dyn DrawContext, layout: &CharacterLayout, profile: &PlayerProfile) {
@@ -54,7 +57,14 @@ fn skill_row(draw: &mut dyn DrawContext, r: Rect, profile: &PlayerProfile, skill
     draw::progress_bar(draw, Rect::new(r.right() - 27.0, r.y + 4.0, 25.0, 4.0), p.fraction(), skill.color());
 }
 
-fn detail(draw: &mut dyn DrawContext, r: Rect, profile: &PlayerProfile, skill: Skill) {
+/// Draws the selected skill's details; returns the clickable ability rows.
+fn detail(
+    draw: &mut dyn DrawContext,
+    r: Rect,
+    profile: &PlayerProfile,
+    skill: Skill,
+    mouse: [f32; 2],
+) -> Vec<(Rect, Ability)> {
     let p = profile.skills.get(skill);
     let mut y = r.y + 2.0;
     if let Some(icon) = registry::skill_icon(skill) {
@@ -92,7 +102,45 @@ fn detail(draw: &mut dyn DrawContext, r: Rect, profile: &PlayerProfile, skill: S
             draw::text_right(draw, &perk.value, r.right(), y, argb(0xFF, skill.color()));
             y += 10.0;
         }
+        y += 4.0;
     }
+
+    let mut hits = Vec::new();
+    let abilities: Vec<Ability> = Ability::of_skill(skill).collect();
+    if !abilities.is_empty() {
+        draw::text(draw, "Abilities", [r.x, y], GOLD);
+        y += 11.0;
+        for ability in abilities {
+            let row = Rect::new(r.x, y - 1.0, r.w, 18.0);
+            let unlocked = ability.unlocked(&profile.skills);
+            if unlocked && row.contains(mouse) {
+                draw.fill(row.arr(), ROW_HOVER);
+            }
+            if let Some(icon) = registry::ability_icon(ability) {
+                draw.item(icon, [row.x + 1.0, row.y + 1.0], 16.0);
+            }
+            let name_color = if unlocked { TEXT } else { TEXT_DIM };
+            draw::text(draw, ability.name(), [row.x + 20.0, row.y + 1.0], name_color);
+            let slot = profile.bar.slots().iter().position(|s| s.as_deref() == Some(ability.key()));
+            let status = match (unlocked, slot) {
+                (false, _) => format!("Unlocks at Lv {}", ability.unlock_level()),
+                (true, Some(i)) => format!("Slot {}", i + 1),
+                (true, None) => "Click to equip".to_string(),
+            };
+            draw::text_right(draw, &status, row.right() - 2.0, row.y + 1.0, if slot.is_some() { GOLD } else { TEXT_DIM });
+            let level = profile.skills.level(skill);
+            let mut facts = format!("{:.0}s cooldown", ability.cooldown_ticks(level) as f64 / 20.0);
+            if ability.duration_ticks(level) > 0 {
+                facts = format!("{:.0}s · {facts}", ability.duration_ticks(level) as f64 / 20.0);
+            }
+            draw.text(&facts, [row.x + 20.0, row.y + 10.0], 0xFF7A7464, false);
+            if unlocked {
+                hits.push((row, ability));
+            }
+            y += 20.0;
+        }
+    }
+    hits
 }
 
 /// A click on the sheet: select the skill under the mouse.
@@ -101,6 +149,12 @@ pub fn click(mouse: [f32; 2]) -> bool {
     let layout = CharacterLayout::new(size);
     if let Some(skill) = layout.skill_at(mouse) {
         state::lock().selected_skill = skill;
+        return true;
+    }
+    let mut s = state::lock();
+    let hit = s.ability_hits.iter().find(|(r, _)| r.contains(mouse)).map(|(_, a)| *a);
+    if let Some(ability) = hit {
+        s.outbox.push(Request::ToggleAction { action: ability.key().to_string() });
         return true;
     }
     false

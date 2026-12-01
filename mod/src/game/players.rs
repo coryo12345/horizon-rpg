@@ -56,6 +56,14 @@ pub fn on_server_stopped() {
 pub fn on_tick_end(host: &mut dyn ServerHost) {
     // Keep entity ids current, and pick up anyone the login hook missed.
     let online = host.players().server_players();
+    if let Some(now) = online.first().and_then(|p| p.level(host)).and_then(|l| l.game_time(host)) {
+        let mut sessions = session::lock();
+        sessions.now = now.max(0) as u64;
+        let now = sessions.now;
+        for s in sessions.players.values_mut() {
+            s.buffs.retain(|(_, until)| *until > now);
+        }
+    }
     for player in &online {
         let uuid = player.uuid();
         let known = session::lock().players.contains_key(&uuid);
@@ -106,12 +114,18 @@ fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profi
             *gained.entry(*skill).or_default() += amount;
         }
     }
-    // A combat callout takes the action bar over XP for this tick.
+    // A refusal or a combat callout takes the action bar over XP for this tick.
+    let refused = notices.iter().rev().find_map(|n| match n {
+        Notice::Refused(text) => Some(text.clone()),
+        _ => None,
+    });
     let callout = notices.iter().rev().find_map(|n| match n {
         Notice::Callout(text) => Some(*text),
         _ => None,
     });
-    if let Some(callout) = callout {
+    if let Some(refused) = refused {
+        let _ = player.action_bar(host, text::colored(refused, text::RED));
+    } else if let Some(callout) = callout {
         let _ = player.action_bar(host, text::bold(callout, GOLD));
     } else if profile.settings.xp_popups
         && let Some((skill, amount)) = gained.iter().max_by_key(|(_, a)| **a)
@@ -124,6 +138,19 @@ fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profi
         let _ = player.action_bar(host, bar);
     }
     for n in notices {
+        if let Notice::AbilityUnlocked { ability, slot } = n {
+            let where_ = match slot {
+                Some(i) => format!(" It's on your ability bar, slot {}.", i + 1),
+                None => " Put it on your ability bar from the Character sheet (K).".to_string(),
+            };
+            let line = text::line([
+                text::bold("New ability: ", GOLD),
+                text::bold(format!("{}! ", ability.name()), ability.skill().color()),
+                text::colored(format!("{}{where_}", ability.description()), GREY),
+            ]);
+            let _ = player.tell(host, line);
+            let _ = player.play_sound(host, "minecraft:ui.toast.challenge_complete", SoundSource::Players, 0.5, 1.0);
+        }
         let Notice::LevelUp(up) = n else { continue };
         let mut msg = vec![
             text::bold(format!("{} ", up.skill.name()), up.skill.color()),

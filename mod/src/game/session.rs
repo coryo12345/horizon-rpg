@@ -7,6 +7,7 @@
 //!
 //! Rule: never call into the host while holding [`SESSIONS`]'s lock (a host call can fire one of
 //! our hooks, which would lock again). Lock, compute, unlock, then act.
+use crate::rpg::abilities::Ability;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::skills::{LevelUp, MAX_LEVEL, Skill};
 use crate::rpg::util::rng::Rng;
@@ -20,6 +21,10 @@ pub enum Notice {
     LevelUp(LevelUp),
     /// A short combat callout for the action bar ("Critical hit!").
     Callout(&'static str),
+    /// A message for the action bar, in red (a refused ability, say).
+    Refused(String),
+    /// A new ability unlocked, and the bar slot it went into.
+    AbilityUnlocked { ability: Ability, slot: Option<usize> },
 }
 
 #[derive(Debug)]
@@ -32,6 +37,20 @@ pub struct Session {
     /// Whether the player was sneaking at the last tick (for graceful rolls).
     pub sneaking: bool,
     pub notices: Vec<Notice>,
+    /// Running buffs and the game tick each ends at (not saved: they're short).
+    pub buffs: Vec<(Ability, u64)>,
+}
+
+impl Session {
+    /// Whether a buff is running at `now`.
+    pub fn has_buff(&self, ability: Ability, now: u64) -> bool {
+        self.buffs.iter().any(|(a, until)| *a == ability && *until > now)
+    }
+
+    /// Ends a buff early (Tree Feller is spent by one tree).
+    pub fn end_buff(&mut self, ability: Ability) {
+        self.buffs.retain(|(a, _)| *a != ability);
+    }
 }
 
 /// A hit or hurt seen by a restricted-host hook, resolved at the next server tick.
@@ -57,6 +76,8 @@ pub struct Sessions {
     pub combat: Vec<CombatEvent>,
     pub pending_breaks: Vec<PendingBreak>,
     pub rng: Rng,
+    /// The overworld's game time at the last server tick, for hooks that can't read it.
+    pub now: u64,
 }
 
 impl Sessions {
@@ -67,12 +88,20 @@ impl Sessions {
             combat: Vec::new(),
             pending_breaks: Vec::new(),
             rng: Rng::new(0x5EED_0F_5E55_1045),
+            now: 0,
         }
     }
 
     pub fn join(&mut self, uuid: u128, entity: u32, profile: PlayerProfile) {
         self.by_entity.insert(entity, uuid);
-        self.players.insert(uuid, Session { profile, entity, dirty: false, sneaking: false, notices: Vec::new() });
+        self.players.insert(uuid, Session {
+            profile,
+            entity,
+            dirty: false,
+            sneaking: false,
+            notices: Vec::new(),
+            buffs: Vec::new(),
+        });
     }
 
     pub fn leave(&mut self, uuid: u128) -> Option<Session> {
@@ -118,6 +147,10 @@ impl Sessions {
         s.notices.push(Notice::Xp { skill, amount });
         if let Some(up) = level_up {
             s.notices.push(Notice::LevelUp(up));
+            for ability in Ability::unlocked_between(up.skill, up.from, up.to) {
+                let slot = s.profile.bar.assign(ability.key());
+                s.notices.push(Notice::AbilityUnlocked { ability, slot });
+            }
         }
     }
 }

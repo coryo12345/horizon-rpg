@@ -1,6 +1,7 @@
 //! The client side: the synced profile, keybinds, the mod's screen and HUD.
 pub mod character;
 pub mod draw;
+pub mod hud;
 pub mod keys;
 pub mod screen;
 pub mod state;
@@ -12,4 +13,8 @@ pub fn tick(host: &mut dyn ClientHost) {
     state::refresh_profile(host);
     keys::poll(host);
     screen::tick(host);
+    let outbox = std::mem::take(&mut state::lock().outbox);
+    for request in outbox {
+        crate::game::net::send(host, &request);
+    }
 }

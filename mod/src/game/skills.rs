@@ -5,6 +5,7 @@
 use super::attachments::{PLACED, chunk_of};
 use super::registry;
 use super::session::{self, CombatEvent, Notice, PendingBreak};
+use crate::rpg::abilities::Ability;
 use crate::rpg::skills::{Category, Skill, combat, perks, sources};
 use crate::rpg::util::blockstate::ParsedState;
 use mod_api::{
@@ -94,10 +95,16 @@ pub fn on_break_block(host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>
         return Flow::Continue;
     }
     let uuid = player.uuid();
-    let mut sessions = session::lock();
-    sessions.grant_xp(uuid, xp.skill, xp.xp as u64);
-    if xp.skill.category() == Category::Gathering {
-        sessions.pending_breaks.push(PendingBreak { player: uuid, pos: event.pos, skill: xp.skill });
+    {
+        let mut sessions = session::lock();
+        sessions.grant_xp(uuid, xp.skill, xp.xp as u64);
+        if xp.skill.category() == Category::Gathering {
+            sessions.pending_breaks.push(PendingBreak { player: uuid, pos: event.pos, skill: xp.skill });
+        }
+    }
+    if xp.skill == Skill::Woodcutting {
+        let block = parsed.block.to_string();
+        super::abilities::maybe_fell(host, player, event.pos, &block);
     }
     Flow::Continue
 }
@@ -124,10 +131,17 @@ pub fn on_block_drops(event: &mut BlockDropsEvent<'_>) -> Flow {
         return Flow::Continue;
     };
     let pending = sessions.pending_breaks.swap_remove(i);
+    let now = sessions.now;
+    let frenzy = sessions.players.get(&breaker).is_some_and(|s| match pending.skill {
+        Skill::Mining => s.has_buff(Ability::SuperBreaker, now),
+        Skill::Excavation => s.has_buff(Ability::GigaDrill, now),
+        _ => false,
+    });
     let chance = perks::double_drop_chance(sessions.level(breaker, pending.skill));
-    if sessions.rng.chance(chance) {
-        let extra: Vec<_> = event.drops.clone();
-        event.drops.extend(extra);
+    let copies = if frenzy { 2 } else { usize::from(sessions.rng.chance(chance)) };
+    let base: Vec<_> = event.drops.clone();
+    for _ in 0..copies {
+        event.drops.extend(base.iter().cloned());
     }
     Flow::Continue
 }
