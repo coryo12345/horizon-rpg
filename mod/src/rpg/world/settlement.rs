@@ -33,6 +33,20 @@ impl Plot {
         let d = self.spec.door();
         [self.center[0] + d[0], self.center[1] + d[1]]
     }
+
+    /// The door itself (in the front wall), as a column.
+    pub fn doorway(&self) -> [i32; 2] {
+        let d = self.spec.door();
+        [self.center[0] + d[0] - d[0].signum(), self.center[1] + d[1] - d[1].signum()]
+    }
+
+    /// Open ground in front of the door, clear of the roof's eaves (the door step is under
+    /// them, so a heightmap there reads the roof).
+    pub fn front(&self) -> [i32; 2] {
+        let d = self.spec.door();
+        let out = [d[0].signum(), d[1].signum()];
+        [self.center[0] + d[0] + out[0], self.center[1] + d[1] + out[1]]
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -3,6 +3,7 @@
 pub mod log;
 pub mod magic;
 pub mod net;
+pub mod npc;
 pub mod abilities;
 pub mod attachments;
 pub mod client;

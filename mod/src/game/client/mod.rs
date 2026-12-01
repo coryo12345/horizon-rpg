@@ -1,5 +1,6 @@
 //! The client side: the synced profile, keybinds, the mod's screen and HUD.
 pub mod character;
+pub mod dialogue;
 pub mod draw;
 pub mod hud;
 pub mod keys;

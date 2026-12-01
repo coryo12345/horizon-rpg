@@ -1,5 +1,5 @@
 //! The mod's one screen (`mod_screen_open`), routed to the page the state names.
-use super::{character, spellbook};
+use super::{character, dialogue, spellbook};
 use super::state::{self, Page};
 use crate::rpg::MOD_ID;
 use mod_api::{ClientHost, Flow, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent};
@@ -21,6 +21,7 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
     match page {
         Page::Character => character::render(host, &mut *event.draw, event.screen.mouse),
         Page::Spellbook => spellbook::render(&mut *event.draw, event.screen.mouse),
+        Page::Dialogue => dialogue::render(&mut *event.draw, event.screen.mouse),
     }
 }
 
@@ -32,6 +33,7 @@ pub fn mouse_pressed(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressed
     let handled = match page {
         Page::Character => character::click(event.screen.mouse),
         Page::Spellbook => spellbook::click(event.screen.mouse),
+        Page::Dialogue => dialogue::click(event.screen.mouse),
     };
     if handled { Flow::Cancel } else { Flow::Continue }
 }
@@ -40,5 +42,14 @@ pub fn mouse_pressed(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressed
 pub fn tick(host: &mut dyn ClientHost) {
     if std::mem::take(&mut state::lock().close_requested) {
         host.mod_screen_close(MOD_ID);
+    }
+    if std::mem::take(&mut state::lock().open_requested) {
+        state::lock().page = Page::Dialogue;
+        host.mod_screen_open(MOD_ID);
+    }
+    // A conversation ends when its screen closes (Esc).
+    let mut s = state::lock();
+    if s.page == Page::Dialogue && host.mod_screen() != Some(MOD_ID) && s.dialogue.is_some() && !s.open_requested {
+        s.dialogue = None;
     }
 }

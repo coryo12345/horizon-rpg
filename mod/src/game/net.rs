@@ -3,9 +3,10 @@
 use super::log::rpg_warn;
 use crate::rpg::net::{PROTOCOL, Request};
 use crate::rpg::util::codec::Codec;
+use crate::rpg::npc::dialogue::DialogueView;
 use mod_api::{
     ClientHost, HandlerThread, IPayloadContext, PayloadCodec, PayloadDecodeError, PayloadId, PayloadReader,
-    PayloadWriter, Registrar, ToServer, payload_schema_leaf,
+    PayloadWriter, PlayerRef, Registrar, ServerHost, ToClient, ToServer, payload_schema_leaf,
 };
 use std::sync::OnceLock;
 
@@ -28,6 +29,7 @@ impl PayloadCodec for Packet {
 }
 
 static TO_SERVER: OnceLock<ToServer<Packet>> = OnceLock::new();
+static DIALOGUE: OnceLock<ToClient<Packet>> = OnceLock::new();
 
 pub fn register(registrar: &mut dyn Registrar) {
     let mut payloads = registrar.payload_handlers();
@@ -35,6 +37,36 @@ pub fn register(registrar: &mut dyn Registrar) {
     let mut view = base.executes_on(HandlerThread::Main);
     let token = view.play_to_server_typed::<Packet>(PayloadId("rpg:request".into()), handle_request);
     let _ = TO_SERVER.set(token);
+    let token = view.play_to_client_typed::<Packet>(PayloadId("rpg:dialogue".into()), handle_dialogue);
+    let _ = DIALOGUE.set(token);
+}
+
+/// A conversation page arrives on the client: show it.
+fn handle_dialogue(packet: Packet, _cx: &mut dyn IPayloadContext) -> Result<(), String> {
+    let mut s = super::client::state::lock();
+    if packet.0.is_empty() {
+        // The conversation ended (the NPC left, or said farewell).
+        s.dialogue = None;
+        s.close_requested = true;
+        return Ok(());
+    }
+    match DialogueView::from_bytes(&packet.0) {
+        Ok(view) => {
+            s.dialogue = Some(view);
+            s.open_requested = true;
+        }
+        Err(e) => rpg_warn!("ignoring malformed dialogue: {e}"),
+    }
+    Ok(())
+}
+
+/// Sends a conversation page to a player (`None` closes it).
+pub fn send_dialogue(host: &mut dyn ServerHost, player: PlayerRef, view: Option<&DialogueView>) {
+    let Some(token) = DIALOGUE.get() else { return };
+    let body = view.map_or_else(Vec::new, |v| v.to_bytes());
+    if let Err(e) = token.send(host, player, &Packet(body)) {
+        rpg_warn!("could not send dialogue: {e:?}");
+    }
 }
 
 /// A client's request arrives on the server thread.
@@ -49,7 +81,10 @@ fn handle_request(packet: Packet, cx: &mut dyn IPayloadContext) -> Result<(), St
     };
     let player = cx.player().map_err(|e| format!("{e:?}"))?;
     let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
-    super::abilities::on_request(host, player, request);
+    match request {
+        Request::Dialogue { entity, choice } => super::npc::on_dialogue(host, player, entity, choice),
+        other => super::abilities::on_request(host, player, other),
+    }
     Ok(())
 }
 

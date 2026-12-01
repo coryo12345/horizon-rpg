@@ -5,5 +5,6 @@
   "item.rpg.tome_nature": "Tome of Nature",
   "item.rpg.tome_arcane": "Tome of Arcane",
   "item.rpg.tome_shadow": "Tome of Shadow",
-  "item.rpg.tome_holy": "Tome of Holy"
+  "item.rpg.tome_holy": "Tome of Holy",
+  "entity.rpg.npc": "Resident"
 }

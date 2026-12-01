@@ -8,6 +8,7 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
+    EffectApplicable, EntityInteractSpecificEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
     ClientHost, ClientTickPostEvent, GuiRenderPostEvent, HostSide, LevelTickPostEvent, LivingDropsEvent, RightClickItemEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
@@ -25,6 +26,7 @@ impl Hooks for Mod {
         game::client::keys::register(registrar);
         game::net::register(registrar);
         game::worldgen::register(registrar);
+        game::npc::register(registrar);
     }
 
     fn gui_render_post(&self, host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
@@ -65,11 +67,31 @@ impl Hooks for Mod {
         if let HostSide::Server(host) = host {
             game::abilities::on_level_tick(host, event.level);
             game::worldgen::sync_saved_plan(host, event.level);
+            game::npc::on_level_tick(host, event.level);
         }
     }
 
     fn server_stopped(&self, _host: &mut dyn ServerHost, _event: &mut ServerStoppedEvent) {
         game::players::on_server_stopped();
+        game::npc::on_server_stopped();
+    }
+
+    fn entity_join_level(&self, _host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
+        game::npc::on_join(event);
+        Flow::Continue
+    }
+
+    fn living_death(&self, _host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
+        game::npc::on_death(event);
+        Flow::Continue
+    }
+
+    fn mob_effect_applicable(&self, host: &mut dyn ServerHost, event: &mut MobEffectApplicableEvent) -> Option<EffectApplicable> {
+        game::npc::effect_applicable(host, event)
+    }
+
+    fn entity_interact_specific(&self, host: &mut dyn ServerHost, event: &mut EntityInteractSpecificEvent<'_>) -> Flow {
+        game::npc::on_interact(host, event)
     }
 
     fn break_block(&self, host: &mut dyn ServerHost, event: &mut BreakBlockEvent<'_>) -> Flow {

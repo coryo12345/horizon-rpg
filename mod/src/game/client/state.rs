@@ -3,6 +3,7 @@
 use crate::game::attachments::{MANA, PROFILE};
 use crate::rpg::magic::{Mana, School};
 use crate::rpg::net::Request;
+use crate::rpg::npc::dialogue::DialogueView;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::ui::Rect;
 use crate::rpg::skills::Skill;
@@ -14,6 +15,7 @@ use std::sync::{Mutex, MutexGuard};
 pub enum Page {
     Character,
     Spellbook,
+    Dialogue,
 }
 
 pub struct ClientState {
@@ -34,6 +36,10 @@ pub struct ClientState {
     pub action_hits: Vec<(Rect, String)>,
     /// Requests from input hooks (shared host), sent at the next client tick.
     pub outbox: Vec<Request>,
+    /// The conversation page the server last sent.
+    pub dialogue: Option<DialogueView>,
+    /// Open the mod's screen at the next client tick (packet handlers can't).
+    pub open_requested: bool,
 }
 
 static STATE: Mutex<ClientState> = Mutex::new(ClientState {
@@ -47,6 +53,8 @@ static STATE: Mutex<ClientState> = Mutex::new(ClientState {
     now: 0,
     action_hits: Vec::new(),
     outbox: Vec::new(),
+    dialogue: None,
+    open_requested: false,
 });
 
 pub fn lock() -> MutexGuard<'static, ClientState> {

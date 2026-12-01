@@ -44,12 +44,12 @@ pub fn target(layout: &Layout, plaza: [i32; 2], npc: &Npc, day_time: u64) -> Tar
     let mut rng = Rng::new(combine(npc.seed, day));
     let home = layout.plots.get(npc.home as usize);
     let at_plot = |id: u16, inside: bool, roam: i32| {
-        layout.plots.get(id as usize).map(|p| Target { pos: if inside { p.center } else { p.door() }, inside, roam })
+        layout.plots.get(id as usize).map(|p| Target { pos: if inside { p.center } else { p.front() }, inside, roam })
     };
     let fallback = Target { pos: plaza, inside: false, roam: 10 };
     match activity(day_time) {
         Activity::Sleep => home.map(|p| Target { pos: p.center, inside: true, roam: 1 }),
-        Activity::Morning => home.map(|p| Target { pos: p.door(), inside: false, roam: 4 }),
+        Activity::Morning => home.map(|p| Target { pos: p.front(), inside: false, roam: 4 }),
         Activity::Work => match npc.profession {
             Profession::Townsfolk => Some(Target { pos: plaza, inside: false, roam: 14 }),
             Profession::Guard => {

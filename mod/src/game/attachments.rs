@@ -4,6 +4,8 @@
 //! (`{d: [B; ...]}`), so the on-disk and synced format is whatever the core defines.
 use crate::rpg::MOD_ID;
 use crate::rpg::magic::Mana;
+use crate::rpg::npc::NpcId;
+use std::collections::BTreeSet;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::skills::placed::PlacedBlocks;
 use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
@@ -80,6 +82,59 @@ pub static REALM: AttachmentType<StoredPlan> = AttachmentType {
     name: "realm",
     default: StoredPlan::default,
     codec: Some(AttachmentCodec { encode: encode::<StoredPlan>, decode: decode::<StoredPlan> }),
+    copy_on_death: false,
+    sync: false,
+};
+
+/// Who an `rpg:npc` entity is.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StoredNpc(pub Option<NpcId>);
+
+impl Codec for StoredNpc {
+    fn encode(&self, w: &mut Writer) {
+        self.0.encode(w);
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        Ok(StoredNpc(Option::<NpcId>::decode(r)?))
+    }
+}
+
+pub static NPC: AttachmentType<StoredNpc> = AttachmentType {
+    namespace: MOD_ID,
+    name: "npc",
+    default: StoredNpc::default,
+    codec: Some(AttachmentCodec { encode: encode::<StoredNpc>, decode: decode::<StoredNpc> }),
+    copy_on_death: false,
+    sync: false,
+};
+
+/// The residents that have been spawned (alive somewhere, loaded or not), so each exists once.
+/// One dies: they leave the set, and move back in later.
+#[derive(Clone, Debug, Default)]
+pub struct Population(pub BTreeSet<NpcId>);
+
+impl Codec for Population {
+    fn encode(&self, w: &mut Writer) {
+        w.varint(self.0.len() as u64);
+        for id in &self.0 {
+            id.encode(w);
+        }
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        let n = r.varint()?;
+        let mut set = BTreeSet::new();
+        for _ in 0..n {
+            set.insert(NpcId::decode(r)?);
+        }
+        Ok(Population(set))
+    }
+}
+
+pub static POPULATION: AttachmentType<Population> = AttachmentType {
+    namespace: MOD_ID,
+    name: "population",
+    default: Population::default,
+    codec: Some(AttachmentCodec { encode: encode::<Population>, decode: decode::<Population> }),
     copy_on_death: false,
     sync: false,
 };

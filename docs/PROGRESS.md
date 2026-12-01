@@ -6,7 +6,8 @@ build and test is `docs/DEVELOPMENT.md`.
 ## Where we are
 
 **Phase 7: Placement** works in game: roads, roadside places, and settlements with streets
-and composed buildings. Next: Phase 8 (NPCs).
+and composed buildings. Phase 8 (NPCs) first cut works in game. Next: NPC polish (skins, travellers), then
+Phase 9 (quests).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -133,8 +134,30 @@ and composed buildings. Next: Phase 8 (NPCs).
       or loads the saved one after a restart (worldgen only plans when new terrain generates).
       **Verified:** the plan is written to `dimensions/minecraft/overworld/data/horizon/
       attachments.dat` (~22 KB); the load path relies on the plan codec's round-trip test.
-- [ ] Phase 8: NPCs that live in the plots (functions give professions), walk the streets
-      and roads, dialogue UI.
+- [x] **Phase 8 NPCs (first cut).** Core `rpg/npc`: residents per building (`NpcId` =
+      settlement, plot, slot; house 1–3, tavern innkeeper + 1, smithy, temple, shop, stall,
+      barracks 2 guards, library, keep lord + guard), names from the kingdom's language with a
+      shared household family name, 2 traits, profession, home/work plots, tags; daily
+      routine (`schedule.rs`: home at night, work/plaza/patrol by day, tavern or plaza in the
+      evening); dialogue (`dialogue.rs`: greeting from trait × profession × time of day,
+      "Any news?" rumours pointing at real bandit camps, ruins, inns, shrines... with
+      distance, compass direction and road, "Which way to...?" directions, Work/Trade stubs,
+      Farewell). Layout `rpg/ui/dialogue.rs`. Preview: core-tests example `npcs`.
+      Adapter `game/npc.rs`: entity type `rpg:npc` (`data/rpg/horizon/entity_type/npc.json`,
+      template `minecraft:wandering_trader`, no invisibility potions via
+      `mob_effect_applicable`); a population director (overworld `level_tick_post`) moves
+      residents in when a player comes within 80 blocks of their home (4 per pass), names
+      them, tags them with the `NPC` entity attachment, records them in the `POPULATION`
+      level attachment (dead ones are replaced after 2 days); a routine goal walks them to
+      their schedule's target in 16-block steps; the director opens doors NPCs stand at and
+      closes them after. Right-click (`entity_interact_specific`, `acting_player`) opens the
+      dialogue page (clientbound `rpg:dialogue`, answers via `Request::Dialogue`).
+      `/rpg npcs`. **Verified in game:** residents spawn at ground level in front of their
+      homes, walk their routines, the innkeeper opened the tavern door, went behind the bar
+      and the door closed; conversation opens on right-click, "Any news?" gave a rumour about
+      a real merchant camp (right distance and direction), Farewell closes the screen.
+- [ ] NPC polish: procedurally composed skins (player-model renderer), NPCs stop and face you
+      while talking, travellers on roads (merchants, patrols, pilgrims), guards at gates.
 - Known: vegetation runs after structures, so trees grow on streets and beside buildings.
   Buildings sit at their centre's height (beardifier smooths the rest); doors can be a
   block or two off the street on slopes. Mod `eprintln!` (unknown block-state warnings)
@@ -149,7 +172,7 @@ and composed buildings. Next: Phase 8 (NPCs).
 5. Magic ✅ (gear pending)
 6. World plan ✅ (core)
 7. Placement ✅
-8. NPCs
+8. NPCs (first cut ✅)
 9. Quests
 10. Economy
 11. Adventure content
