@@ -1,0 +1,15 @@
+//! The client side: the synced profile, keybinds, the mod's screen and HUD.
+pub mod character;
+pub mod draw;
+pub mod keys;
+pub mod screen;
+pub mod state;
+
+use mod_api::ClientHost;
+
+/// Runs at the end of every client tick.
+pub fn tick(host: &mut dyn ClientHost) {
+    state::refresh_profile(host);
+    keys::poll(host);
+    screen::tick(host);
+}

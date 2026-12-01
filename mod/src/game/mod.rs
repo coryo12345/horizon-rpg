@@ -2,6 +2,7 @@
 //! core calls and applies the results. Keep game rules in `crate::rpg`.
 pub mod log;
 pub mod attachments;
+pub mod client;
 pub mod commands;
 pub mod players;
 pub mod registry;

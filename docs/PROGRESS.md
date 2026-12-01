@@ -5,8 +5,8 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 2: Skills** is done, apart from the client-side break-speed passive. Next: Phase 3,
-client UI.
+**Phase 3: UI.** Character sheet is done and verified. Next: payloads, then Phase 4
+(abilities).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -36,15 +36,21 @@ client UI.
       (`player_brewed_potion`), taming (`entity_tame`). Compile-verified only, not yet
       play-tested.
 
-### Next up (Phase 3: client UI)
-- [ ] Break-speed passive (`player_break_speed`, both sides: client reads the synced profile).
-- [ ] Client reads its own synced `PROFILE`; key mappings; mod screens (character sheet).
-- [ ] Typed payloads for client requests.
+- [x] Client (`mod/src/game/client`): reads its own synced `PROFILE` each client tick into
+      `client::state`; `K` keybind (Options > Controls > Horizon RPG); the mod's one screen
+      routes pages; **character sheet** (skill list with icons, levels, progress bars; selected
+      skill's rank, XP, description, passives; click to select). Layout and text wrapping in
+      core `rpg/ui`. **Verified in game** (screenshots: opens on K, click selects, Esc closes).
+
+### Next up (Phase 3, continued)
+- [ ] Break-speed passive (`player_break_speed`, both sides; client uses `client::state`).
+- [ ] Typed payloads for client requests (needed for abilities).
+- [ ] HUD layer (ability bar + mana come with phases 4–5).
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
-2. Skills (in progress)
-3. UI framework + keybinds
+2. Skills ✅ (break speed pending)
+3. UI framework + keybinds (in progress)
 4. Abilities
 5. Magic
 6. World plan

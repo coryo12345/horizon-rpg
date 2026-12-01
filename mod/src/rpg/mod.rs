@@ -9,6 +9,7 @@
 //! directory as the `rpg` module.
 pub mod profile;
 pub mod skills;
+pub mod ui;
 pub mod util;
 
 /// The mod's id and namespace.
