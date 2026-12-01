@@ -287,6 +287,17 @@ balance, server guide), settlement walls and gates.
       and prices, quests by profession, the realm, delves/bosses/trials, people, commands and
       settings), generated from the core's data by `core-tests/examples/wiki.rs`.
 
+- [x] Verified in game: kill credit (`living_death` source → the player's session) pays a boss's
+      coins to its killer (the same path counts hunt-quest kills), and a cleared delve refills
+      after its reset days (guards repopulated, boss waiting again).
+
+### Still open
+- A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
+  the owner's consent). Single player exercises the same client/server split and payloads.
+- A balance pass from real play (XP curve, quest rewards, boss health, gear values); every knob
+  that matters is in `rpg-server.toml` or one table in the core.
+- Two building palettes not yet seen in game; trees right beside buildings may overhang.
+
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
