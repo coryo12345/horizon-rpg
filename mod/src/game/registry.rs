@@ -20,6 +20,7 @@ pub struct Effects {
     pub regeneration: EffectKey,
     pub glowing: EffectKey,
     pub invisibility: EffectKey,
+    pub luck: EffectKey,
 }
 
 /// Particles the mod sends.
@@ -81,6 +82,7 @@ pub fn register(r: &mut dyn Registrar) {
         regeneration: r.effect_key("minecraft:regeneration"),
         glowing: r.effect_key("minecraft:glowing"),
         invisibility: r.effect_key("minecraft:invisibility"),
+        luck: r.effect_key("minecraft:luck"),
     };
     let particles = Particles {
         cloud: r.particle_key("minecraft:cloud"),

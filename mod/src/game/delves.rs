@@ -334,6 +334,11 @@ fn perform(host: &mut dyn ServerHost, level: LevelRef, entity: u32, b: &Boss, mv
     }
 }
 
+/// Is `entity` an active boss?
+pub fn is_boss(entity: u32) -> bool {
+    with(|s| s.active.iter().any(|a| a.entity == entity))
+}
+
 /// Is `entity` an active boss? Returns its delve.
 fn boss_of(entity: u32) -> Option<(u16, Boss)> {
     with(|s| s.active.iter().find(|a| a.entity == entity).map(|a| (a.boss.poi, a.boss.clone())))

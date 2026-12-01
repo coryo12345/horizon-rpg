@@ -159,6 +159,91 @@ pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8
                 ctx.particles_at(host, px.end_rod, at, 20, 0.6);
             }
         }
+        Spell::Blizzard => {
+            let at = ray(host, &ctx, spell.range(tier), px.snowflake).map(|(_, at)| at).or_else(|| ray_point(host, &ctx, spell.range(tier)));
+            if let Some(at) = at {
+                let radius = Spell::blizzard_radius(tier);
+                for e in around(host, &ctx, at, radius) {
+                    hurt(host, &ctx, e, power);
+                    e.set_ticks_frozen(host, 240);
+                    if let Some(living) = host.living(e) {
+                        living.add_effect(host, &ActiveEffect::new(fx.slowness, duration, 2, false, true, true));
+                    }
+                }
+                for h in 0..4 {
+                    ctx.particles_at(host, px.snowflake, [at[0], at[1] + 0.5 + h as f64, at[2]], 30, radius * 0.6);
+                }
+                ctx.level.play_sound(host, "minecraft:entity.player.hurt_freeze", at, mod_api::SoundSource::Players, 1.2, 0.7);
+            }
+        }
+        Spell::Tempest => {
+            let mut foes: Vec<(f64, EntityRef)> = around(host, &ctx, ctx.pos, spell.range(tier))
+                .into_iter()
+                .filter_map(|e| {
+                    let [x, _, z] = e.position(host)?;
+                    Some((((x - ctx.pos[0]).powi(2) + (z - ctx.pos[2]).powi(2)).sqrt(), e))
+                })
+                .collect();
+            foes.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, e) in foes.into_iter().take(spell.max_targets(tier)) {
+                if let Some(at) = e.position(host) {
+                    ctx.level.strike_lightning(host, at, true);
+                    hurt(host, &ctx, e, power);
+                    ctx.particles_at(host, px.spark, [at[0], at[1] + 1.0, at[2]], 16, 0.5);
+                }
+            }
+            ctx.sound(host, "minecraft:entity.lightning_bolt.thunder", 1.4);
+        }
+        Spell::Rejuvenate => {
+            let r = spell.range(tier);
+            let [x, y, z] = ctx.pos;
+            for e in ctx.level.entities_in(host, [x - r, y - 2.0, z - r], [x + r, y + 3.0, z + r]).unwrap_or_default() {
+                if !e.kind(host).is_some_and(|k| k.id(host) == "minecraft:player") {
+                    continue;
+                }
+                if let Some(living) = host.living(e) {
+                    living.heal(host, power);
+                    living.add_effect(host, &ActiveEffect::new(fx.regeneration, duration, 0, false, true, true));
+                }
+                if let Some(p) = e.position(host) {
+                    ctx.particles_at(host, px.happy, [p[0], p[1] + 1.0, p[2]], 12, 0.5);
+                }
+            }
+            ctx.sound(host, "minecraft:block.azalea_leaves.place", 0.8);
+        }
+        Spell::ArcaneBarrage => {
+            let mut foes: Vec<(f64, EntityRef)> = ctx
+                .targets(host, spell.range(tier), Some(0.5))
+                .into_iter()
+                .filter_map(|e| {
+                    let [x, _, z] = e.position(host)?;
+                    Some((((x - ctx.pos[0]).powi(2) + (z - ctx.pos[2]).powi(2)).sqrt(), e))
+                })
+                .collect();
+            foes.sort_by(|a, b| a.0.total_cmp(&b.0));
+            for (_, e) in foes.into_iter().take(spell.max_targets(tier)) {
+                if let Some([x, y, z]) = e.position(host) {
+                    trail_particles(host, &ctx, ctx.eye(), [x, y + 1.0, z], px.enchant);
+                    hurt(host, &ctx, e, power);
+                    ctx.particles_at(host, px.witch, [x, y + 1.0, z], 6, 0.3);
+                }
+            }
+            ctx.sound(host, "minecraft:block.amethyst_block.resonate", 1.6);
+        }
+        Spell::ShadowStep => shadow_step(host, &ctx, spell, tier, power),
+        Spell::Radiance => {
+            let r = spell.range(tier);
+            for e in around(host, &ctx, ctx.pos, r) {
+                let undead = e.kind(host).map(|k| k.id(host)).is_some_and(|id| is_undead(&id));
+                hurt(host, &ctx, e, if undead { power * 2.0 } else { power });
+            }
+            if let Some(living) = host.living(ctx.entity) {
+                living.heal(host, power * 0.5);
+            }
+            ring_particles(host, &ctx, r, px.end_rod);
+            ctx.particles(host, px.end_rod, 20, 0.8);
+            ctx.sound(host, "minecraft:block.beacon.activate", 1.8);
+        }
         Spell::Sanctuary => {
             let r = spell.range(tier);
             let [x, y, z] = ctx.pos;
@@ -179,6 +264,35 @@ pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8
     }
 }
 
+/// Shadow Step: appear behind the target, strike it, and stay unseen for a moment.
+fn shadow_step(host: &mut dyn ServerHost, ctx: &Ctx, spell: Spell, tier: u8, power: f32) {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return };
+    let Some((target, _)) = ray(host, ctx, spell.range(tier), px.smoke) else {
+        ctx.sound(host, "minecraft:entity.enderman.ambient", 1.4);
+        return;
+    };
+    let Some([tx, ty, tz]) = target.position(host) else { return };
+    let (dx, dz) = (tx - ctx.pos[0], tz - ctx.pos[2]);
+    let d = (dx * dx + dz * dz).sqrt().max(0.01);
+    let (ux, uz) = (dx / d, dz / d);
+    // Behind the target if there's room there, else just short of it.
+    let behind = [tx + ux * 1.5, ty, tz + uz * 1.5];
+    let blocked = ctx
+        .level
+        .clip(host, [tx, ty + 1.0, tz], [behind[0], ty + 1.0, behind[2]], ClipBlock::Collider, ClipFluid::None)
+        .is_some_and(|h| !h.miss);
+    let dest = if blocked { [tx - ux * 1.2, ty, tz - uz * 1.2] } else { behind };
+    // Face the target: yaw from the destination towards it.
+    let yaw = ((tz - dest[2]).atan2(tx - dest[0]).to_degrees() - 90.0) as f32;
+    ctx.particles(host, px.smoke, 20, 0.4);
+    if ctx.entity.teleport_to(host, dest, Some([yaw, 10.0])) {
+        hurt(host, ctx, target, power);
+        ctx.effect(host, fx.invisibility, spell.duration_ticks(tier), 0);
+        ctx.particles_at(host, px.smoke, [dest[0], dest[1] + 1.0, dest[2]], 20, 0.4);
+        ctx.level.play_sound(host, "minecraft:entity.enderman.teleport", dest, mod_api::SoundSource::Players, 0.8, 0.6);
+    }
+}
+
 /// Hurts `target` with magic as the caster. True when the hit landed.
 fn hurt(host: &mut dyn ServerHost, ctx: &Ctx, target: EntityRef, damage: f32) -> bool {
     target.hurt(host, MAGIC, damage, Some(ctx.entity), Some(ctx.entity)) == Some(true)
@@ -186,7 +300,24 @@ fn hurt(host: &mut dyn ServerHost, ctx: &Ctx, target: EntityRef, damage: f32) ->
 
 /// The first living, non-player entity along the caster's aim within `range`, stopped by
 /// blocks. Draws a particle trail to it (or to where the ray ended).
-fn ray(host: &mut dyn ServerHost, ctx: &Ctx, range: f64, trail: ParticleKey) -> Option<(EntityRef, [f64; 3])> {
+pub(crate) fn ray(host: &mut dyn ServerHost, ctx: &Ctx, range: f64, trail: ParticleKey) -> Option<(EntityRef, [f64; 3])> {
+    let (to, hits) = aim(host, ctx, range);
+    let hit = hits.into_iter().next();
+    let end = hit.map_or(to, |(_, at)| at);
+    trail_particles(host, ctx, ctx.eye(), end, trail);
+    hit
+}
+
+/// Every living, non-player entity along the caster's aim within `range` (stopped by blocks),
+/// nearest first, with a trail drawn the whole way.
+pub(crate) fn line(host: &mut dyn ServerHost, ctx: &Ctx, range: f64, trail: ParticleKey) -> Vec<(EntityRef, [f64; 3])> {
+    let (to, hits) = aim(host, ctx, range);
+    trail_particles(host, ctx, ctx.eye(), to, trail);
+    hits
+}
+
+/// Where the aim ends (a block or full range), and the living non-players along it.
+fn aim(host: &dyn ServerHost, ctx: &Ctx, range: f64) -> ([f64; 3], Vec<(EntityRef, [f64; 3])>) {
     let from = ctx.eye();
     let mut to = [from[0] + ctx.look[0] * range, from[1] + ctx.look[1] * range, from[2] + ctx.look[2] * range];
     if let Some(hit) = ctx.level.clip(host, from, to, ClipBlock::Collider, ClipFluid::None)
@@ -194,22 +325,19 @@ fn ray(host: &mut dyn ServerHost, ctx: &Ctx, range: f64, trail: ParticleKey) -> 
     {
         to = hit.location;
     }
-    let hit = ctx
+    let hits = ctx
         .level
         .ray_trace_entities(host, from, to, 0.3, Some(ctx.entity))
         .unwrap_or_default()
         .into_iter()
-        .find(|h| {
-            host.living(h.entity).is_some()
-                && !h.entity.kind(host).is_some_and(|k| k.id(host) == "minecraft:player")
-        });
-    let end = hit.as_ref().map_or(to, |h| h.location);
-    trail_particles(host, ctx, from, end, trail);
-    hit.map(|h| (h.entity, h.location))
+        .filter(|h| host.living(h.entity).is_some() && !h.entity.kind(host).is_some_and(|k| k.id(host) == "minecraft:player"))
+        .map(|h| (h.entity, h.location))
+        .collect();
+    (to, hits)
 }
 
 /// Where the caster's aim meets a block within `range`.
-fn ray_point(host: &dyn ServerHost, ctx: &Ctx, range: f64) -> Option<[f64; 3]> {
+pub(crate) fn ray_point(host: &dyn ServerHost, ctx: &Ctx, range: f64) -> Option<[f64; 3]> {
     let from = ctx.eye();
     let to = [from[0] + ctx.look[0] * range, from[1] + ctx.look[1] * range, from[2] + ctx.look[2] * range];
     let hit = ctx.level.clip(host, from, to, ClipBlock::Collider, ClipFluid::None)?;

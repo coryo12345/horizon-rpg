@@ -13,7 +13,7 @@ use rpg_core_tests::rpg::loot::{AffixKind, BASES, Class, Rarity};
 use rpg_core_tests::rpg::magic::{School, Spell, book, tier_numeral};
 use rpg_core_tests::rpg::npc::{Profession, Trait};
 use rpg_core_tests::rpg::quest::pools::{self, Template};
-use rpg_core_tests::rpg::skills::{Rank, Skill, perks, sources};
+use rpg_core_tests::rpg::skills::{Rank, Skill, curve, perks, sources};
 use rpg_core_tests::rpg::trial::Blessing;
 use rpg_core_tests::rpg::world::build::dungeon::Theme;
 use rpg_core_tests::rpg::world::plan::{PoiKind, SettlementKind};
@@ -110,6 +110,26 @@ fn skills() -> String {
     }
     let _ = writeln!(s, "{}\n", ranks.join(", "));
     s.push_str("Placed blocks give no XP (the mod remembers what players placed).\n\n");
+    let _ = writeln!(
+        s,
+        "Levels slow down as you climb: {} XP for the first level, {} for level 10 to 11, {} for 50 to 51. \
+         In total: {} XP to reach 10, {} to 25, {} to 50, {} to 100.\n",
+        curve::xp_to_next(0),
+        curve::xp_to_next(10),
+        curve::xp_to_next(50),
+        curve::total_xp_for(10),
+        curve::total_xp_for(25),
+        curve::total_xp_for(50),
+        curve::total_xp_for(100)
+    );
+    let _ = writeln!(
+        s,
+        "Combat XP is the damage dealt times the target's worth: a zombie (20 health) is worth about {} XP, \
+         a vindicator about {}, a delve boss's every point {}x. Animals are worth little, players nothing.\n",
+        sources::combat_xp(20.0, sources::target_multiplier("minecraft:zombie", true)),
+        sources::combat_xp(24.0, sources::target_multiplier("minecraft:vindicator", true)),
+        sources::target_multiplier("rpg:boss", true)
+    );
     for skill in Skill::ALL {
         let _ = writeln!(s, "## {}\n\n{} *({})*\n", skill.name(), skill.description(), skill.category().name());
         let lines25 = perks::describe(skill, 25);

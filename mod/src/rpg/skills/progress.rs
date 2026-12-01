@@ -118,7 +118,7 @@ mod tests {
     #[test]
     fn xp_carries_into_levels() {
         let mut s = SkillSet::default();
-        assert_eq!(s.add_xp(Skill::Mining, 99), None);
+        assert_eq!(s.add_xp(Skill::Mining, 149), None);
         assert_eq!(s.add_xp(Skill::Mining, 1), Some(LevelUp { skill: Skill::Mining, from: 0, to: 1 }));
         assert_eq!(s.get(Skill::Mining), SkillProgress { level: 1, xp: 0 });
 
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(s.add_xp(Skill::Magic, 1000), None);
         assert_eq!(s.get(Skill::Magic).fraction(), 1.0);
         assert_eq!(s.get(Skill::Magic).progress_label(), "MAX");
-        s.add_xp(Skill::Mining, 50);
+        s.add_xp(Skill::Mining, 75);
         assert_eq!(s.get(Skill::Mining).progress_label(), "50%");
     }
 

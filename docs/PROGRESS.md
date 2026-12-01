@@ -295,6 +295,19 @@ balance, server guide), settlement walls and gates.
       fresh loot table and seed, and puts back any chest that was broken). **Verified in game:**
       an emptied boss chest and a broken one both came back with loot after the reset.
 
+- [x] **More abilities and spells; XP rebalance.** Eight abilities give most skills a second
+      step at level 25 (Lunge, Hurl Axe, Piercing Shot, Shockwave, Second Wind, Blast Mining,
+      Green Thumb) and Fishing its first (Angler's Fortune: Luck and double fishing XP). Six
+      spells bring every school to three (Blizzard, Tempest, Rejuvenate, Arcane Barrage, Shadow
+      Step, Radiance). Combat XP was 4x damage x target worth: one delve took Swords to ~12. Now
+      1x (a zombie is ~40 XP, ten stone), bosses count 1.5x per point rather than as the mob
+      they're built on, and the curve is `150 + 24·L^1.5` (~4k XP to 10, ~173k to 50, ~963k to
+      100), so a first delve is a few levels. The character sheet shows the key an ability is
+      bound to. **Verified in game:** Piercing Shot through three zombies, Shockwave, Blast
+      Mining (no self-damage), Tempest on three husks, Radiance double on undead, Arcane Barrage
+      only in front, Shadow Step behind and facing the target, invisible; Blizzard; Green Thumb
+      wheat 0 → 2.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

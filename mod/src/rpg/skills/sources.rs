@@ -159,6 +159,8 @@ pub fn target_multiplier(entity: &str, is_enemy: bool) -> f64 {
     let path = entity.split_once(':').map_or(entity, |(_, p)| p);
     match path {
         "player" => 0.0,
+        // A delve boss: lots of health, so each point counts for less than a vanilla mob's.
+        "boss" => 1.5,
         "ender_dragon" | "wither" | "elder_guardian" | "warden" => 6.0,
         "creeper" | "witch" | "evoker" | "ravager" | "blaze" | "breeze" | "ghast" => 3.5,
         "enderman" | "vindicator" | "piglin_brute" | "wither_skeleton" | "guardian" => 3.0,
@@ -171,12 +173,12 @@ pub fn target_multiplier(entity: &str, is_enemy: bool) -> f64 {
 }
 
 /// XP for dealing `damage` (half-hearts) to a target with the given multiplier. Damage past
-/// the target's remaining health doesn't count.
+/// the target's remaining health doesn't count. A zombie is worth about 40 XP, ten stone.
 pub fn combat_xp(damage: f32, multiplier: f64) -> u64 {
     if !(damage.is_finite() && damage > 0.0) {
         return 0;
     }
-    (damage as f64 * multiplier * 4.0).round() as u64
+    (damage as f64 * multiplier).round() as u64
 }
 
 /// The skill and XP a player earns for a hit they dealt.
@@ -316,7 +318,8 @@ mod tests {
 
     #[test]
     fn combat_values() {
-        assert_eq!(combat_xp(5.0, target_multiplier("minecraft:zombie", true)), 40);
+        assert_eq!(combat_xp(5.0, target_multiplier("minecraft:zombie", true)), 10);
+        assert_eq!(combat_xp(10.0, target_multiplier("rpg:boss", true)), 15);
         assert_eq!(combat_xp(5.0, target_multiplier("minecraft:player", false)), 0);
         assert_eq!(combat_xp(f32::NAN, 2.0), 0);
         assert_eq!(combat_xp(-1.0, 2.0), 0);
@@ -327,7 +330,7 @@ mod tests {
     #[test]
     fn hits_and_damage_taken() {
         let melee = hit_xp("minecraft:player_attack", Some("minecraft:iron_sword"), "minecraft:zombie", true, 5.0);
-        assert_eq!(melee, Some((Skill::Swords, 40)));
+        assert_eq!(melee, Some((Skill::Swords, 10)));
         let fist = hit_xp("minecraft:player_attack", None, "minecraft:zombie", true, 1.0);
         assert_eq!(fist.map(|h| h.0), Some(Skill::Unarmed));
         assert_eq!(hit_xp("minecraft:arrow", Some("minecraft:bow"), "minecraft:skeleton", true, 4.0).unwrap().0, Skill::Archery);

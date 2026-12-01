@@ -9,9 +9,10 @@ registry.
 * **Skills** (mcMMO-style): 15 skills level up as you play (mining, woodcutting, swords,
   archery, magic, ...), with passives such as double drops, faster breaking, crits, dodging and
   rolls.
-* **Abilities** on a five-slot bar: Leap, Dash, Super Breaker, Tree Feller, Blade Flurry,
-  Volley, Berserk, Shield Wall and more, unlocked by skill level.
-* **Magic**: 15 spells in 7 schools with tiers I–V, mana, spell tomes dropped by monsters,
+* **Abilities** on a five-slot bar: 19 in all (Leap, Dash, Super Breaker, Tree Feller, Blade
+  Flurry, Volley, Berserk, Shield Wall, Lunge, Piercing Shot, Shockwave, Blast Mining and more).
+  Most skills have a path of two: one at level 5, a second at level 25.
+* **Magic**: 21 spells in 7 schools (three per school) with tiers I–V, mana, spell tomes dropped by monsters,
   wands and staves that channel spell power.
 * **A generated realm**: every new world gets 3–5 kingdoms with their own languages, capitals,
   towns, villages and hamlets built from composed buildings, joined by roads with inns,

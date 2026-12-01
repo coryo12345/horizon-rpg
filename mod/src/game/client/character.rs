@@ -11,7 +11,7 @@ use crate::rpg::ui::character::CharacterLayout;
 use crate::rpg::ui::{Rect, argb, wrap};
 use mod_api::{ClientHost, DrawContext};
 
-pub fn render(_host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]) {
+pub fn render(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]) {
     let layout = CharacterLayout::new(draw.size());
     let (profile, selected) = {
         let s = state::lock();
@@ -25,7 +25,8 @@ pub fn render(_host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2
     for (i, skill) in Skill::ALL.into_iter().enumerate() {
         skill_row(draw, layout.rows[i], &profile, skill, skill == selected, layout.rows[i].contains(mouse));
     }
-    let hits = detail(draw, layout.detail, &profile, selected, mouse);
+    let keys: Vec<String> = (0..crate::rpg::abilities::BAR_SLOTS).map(|i| super::keys::slot_label(host, i)).collect();
+    let hits = detail(draw, layout.detail, &profile, selected, mouse, &keys);
     state::lock().action_hits = hits;
 }
 
@@ -64,6 +65,7 @@ fn detail(
     profile: &PlayerProfile,
     skill: Skill,
     mouse: [f32; 2],
+    keys: &[String],
 ) -> Vec<(Rect, String)> {
     let p = profile.skills.get(skill);
     let mut y = r.y + 2.0;
@@ -124,7 +126,7 @@ fn detail(
             let slot = profile.bar.slots().iter().position(|s| s.as_deref() == Some(ability.key()));
             let status = match (unlocked, slot) {
                 (false, _) => format!("Unlocks at Lv {}", ability.unlock_level()),
-                (true, Some(i)) => format!("Slot {}", i + 1),
+                (true, Some(i)) => format!("Key {}", keys.get(i).map_or("?", String::as_str)),
                 (true, None) => "Click to equip".to_string(),
             };
             draw::text_right(draw, &status, row.right() - 2.0, row.y + 1.0, if slot.is_some() { GOLD } else { TEXT_DIM });

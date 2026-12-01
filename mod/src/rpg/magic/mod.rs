@@ -96,13 +96,19 @@ pub enum Spell {
     WitherBolt,
     Smite,
     Sanctuary,
+    Blizzard,
+    Tempest,
+    Rejuvenate,
+    ArcaneBarrage,
+    ShadowStep,
+    Radiance,
 }
 
 /// The highest tier a spell reaches.
 pub const MAX_TIER: u8 = 5;
 
 impl Spell {
-    pub const ALL: [Spell; 15] = [
+    pub const ALL: [Spell; 21] = [
         Spell::Firebolt,
         Spell::Fireball,
         Spell::FlameWave,
@@ -118,6 +124,12 @@ impl Spell {
         Spell::WitherBolt,
         Spell::Smite,
         Spell::Sanctuary,
+        Spell::Blizzard,
+        Spell::Tempest,
+        Spell::Rejuvenate,
+        Spell::ArcaneBarrage,
+        Spell::ShadowStep,
+        Spell::Radiance,
     ];
 
     /// The permanent key, as saved in spellbooks and tomes.
@@ -138,6 +150,12 @@ impl Spell {
             Spell::WitherBolt => "wither_bolt",
             Spell::Smite => "smite",
             Spell::Sanctuary => "sanctuary",
+            Spell::Blizzard => "blizzard",
+            Spell::Tempest => "tempest",
+            Spell::Rejuvenate => "rejuvenate",
+            Spell::ArcaneBarrage => "arcane_barrage",
+            Spell::ShadowStep => "shadow_step",
+            Spell::Radiance => "radiance",
         }
     }
 
@@ -167,18 +185,24 @@ impl Spell {
             Spell::WitherBolt => "Wither Bolt",
             Spell::Smite => "Smite",
             Spell::Sanctuary => "Sanctuary",
+            Spell::Blizzard => "Blizzard",
+            Spell::Tempest => "Tempest",
+            Spell::Rejuvenate => "Rejuvenate",
+            Spell::ArcaneBarrage => "Arcane Barrage",
+            Spell::ShadowStep => "Shadow Step",
+            Spell::Radiance => "Radiance",
         }
     }
 
     pub const fn school(self) -> School {
         match self {
             Spell::Firebolt | Spell::Fireball | Spell::FlameWave => School::Pyromancy,
-            Spell::IceShard | Spell::FrostNova => School::Cryomancy,
-            Spell::Gust | Spell::ChainLightning => School::Storm,
-            Spell::Heal | Spell::Entangle => School::Nature,
-            Spell::Blink | Spell::ManaShield => School::Arcane,
-            Spell::LifeDrain | Spell::WitherBolt => School::Shadow,
-            Spell::Smite | Spell::Sanctuary => School::Holy,
+            Spell::IceShard | Spell::FrostNova | Spell::Blizzard => School::Cryomancy,
+            Spell::Gust | Spell::ChainLightning | Spell::Tempest => School::Storm,
+            Spell::Heal | Spell::Entangle | Spell::Rejuvenate => School::Nature,
+            Spell::Blink | Spell::ManaShield | Spell::ArcaneBarrage => School::Arcane,
+            Spell::LifeDrain | Spell::WitherBolt | Spell::ShadowStep => School::Shadow,
+            Spell::Smite | Spell::Sanctuary | Spell::Radiance => School::Holy,
         }
     }
 
@@ -199,6 +223,12 @@ impl Spell {
             Spell::WitherBolt => "Curse your target to wither away.",
             Spell::Smite => "Holy lightning. Undead suffer double.",
             Spell::Sanctuary => "Bless yourself and nearby allies with recovery.",
+            Spell::Blizzard => "Call down a storm of ice where you aim, freezing all caught in it.",
+            Spell::Tempest => "Lightning strikes every foe around you.",
+            Spell::Rejuvenate => "Lasting renewal for you and the players near you.",
+            Spell::ArcaneBarrage => "Bolts of force seek out several foes in front of you.",
+            Spell::ShadowStep => "Step through the shadows behind your target and strike, unseen.",
+            Spell::Radiance => "Holy light bursts from you, searing foes (undead most) and mending you.",
         }
     }
 
@@ -220,6 +250,12 @@ impl Spell {
             Spell::WitherBolt => "minecraft:wither_rose",
             Spell::Smite => "minecraft:golden_sword",
             Spell::Sanctuary => "minecraft:totem_of_undying",
+            Spell::Blizzard => "minecraft:snowball",
+            Spell::Tempest => "minecraft:trident",
+            Spell::Rejuvenate => "minecraft:golden_carrot",
+            Spell::ArcaneBarrage => "minecraft:echo_shard",
+            Spell::ShadowStep => "minecraft:ink_sac",
+            Spell::Radiance => "minecraft:glowstone_dust",
         }
     }
 
@@ -228,9 +264,10 @@ impl Spell {
         let base = match self {
             Spell::Firebolt | Spell::IceShard => 12.0,
             Spell::Gust | Spell::Blink | Spell::Entangle => 15.0,
-            Spell::Heal | Spell::LifeDrain => 20.0,
-            Spell::FlameWave | Spell::FrostNova | Spell::WitherBolt | Spell::Smite => 25.0,
-            Spell::Fireball | Spell::ChainLightning | Spell::ManaShield => 30.0,
+            Spell::Heal | Spell::LifeDrain | Spell::ShadowStep => 20.0,
+            Spell::FlameWave | Spell::FrostNova | Spell::WitherBolt | Spell::Smite | Spell::ArcaneBarrage => 25.0,
+            Spell::Fireball | Spell::ChainLightning | Spell::ManaShield | Spell::Radiance | Spell::Rejuvenate => 30.0,
+            Spell::Blizzard | Spell::Tempest => 35.0,
             Spell::Sanctuary => 40.0,
         };
         base * (1.0 + 0.1 * (tier.clamp(1, MAX_TIER) - 1) as f32)
@@ -240,9 +277,12 @@ impl Spell {
         let secs: f64 = match self {
             Spell::Firebolt | Spell::IceShard => 1.0,
             Spell::LifeDrain | Spell::Gust => 2.0,
-            Spell::Blink | Spell::Entangle | Spell::WitherBolt => 4.0,
+            Spell::Blink | Spell::Entangle | Spell::WitherBolt | Spell::ArcaneBarrage => 4.0,
             Spell::Smite | Spell::FlameWave => 5.0,
-            Spell::Fireball | Spell::ChainLightning | Spell::FrostNova | Spell::Heal => 6.0,
+            Spell::Fireball | Spell::ChainLightning | Spell::FrostNova | Spell::Heal | Spell::ShadowStep => 6.0,
+            Spell::Radiance => 8.0,
+            Spell::Blizzard | Spell::Tempest => 10.0,
+            Spell::Rejuvenate => 15.0,
             Spell::ManaShield => 20.0,
             Spell::Sanctuary => 30.0,
         };
@@ -267,6 +307,12 @@ impl Spell {
             Spell::WitherBolt => 3.0,
             Spell::Smite => 6.0,
             Spell::Sanctuary => 0.0,
+            Spell::Blizzard => 5.0,
+            Spell::Tempest => 5.0,
+            Spell::Rejuvenate => 3.0,
+            Spell::ArcaneBarrage => 3.5,
+            Spell::ShadowStep => 6.0,
+            Spell::Radiance => 4.0,
         }
     }
 
@@ -280,7 +326,9 @@ impl Spell {
     pub fn range(self, tier: u8) -> f64 {
         match self {
             Spell::Blink => 8.0 + 2.0 * tier as f64,
-            Spell::FlameWave | Spell::FrostNova | Spell::Sanctuary => 4.0 + 0.5 * tier as f64,
+            Spell::FlameWave | Spell::FrostNova | Spell::Sanctuary | Spell::Radiance | Spell::Rejuvenate => 4.0 + 0.5 * tier as f64,
+            Spell::Tempest => 8.0 + tier as f64,
+            Spell::ArcaneBarrage | Spell::ShadowStep => 16.0,
             _ => 24.0,
         }
     }
@@ -293,10 +341,28 @@ impl Spell {
             Spell::WitherBolt => 80 + 20 * t,
             Spell::ManaShield => 200 + 40 * t,
             Spell::Sanctuary => 100 + 40 * t,
+            Spell::Rejuvenate => 160 + 40 * t,
+            Spell::Blizzard => 60 + 20 * t,
+            Spell::ShadowStep => 40 + 10 * t,
             Spell::IceShard | Spell::FrostNova => 60 + 20 * t,
             Spell::Firebolt | Spell::FlameWave => 60 + 20 * t,
             _ => 0,
         }
+    }
+
+    /// How many foes Tempest strikes and Arcane Barrage seeks.
+    pub fn max_targets(self, tier: u8) -> usize {
+        let t = tier.clamp(1, MAX_TIER) as usize;
+        match self {
+            Spell::Tempest => 1 + t,
+            Spell::ArcaneBarrage => 2 + t,
+            _ => 1,
+        }
+    }
+
+    /// Blizzard's radius where it lands.
+    pub fn blizzard_radius(tier: u8) -> f64 {
+        2.5 + 0.5 * tier.clamp(1, MAX_TIER) as f64
     }
 
     /// Lightning jumps for Chain Lightning.
@@ -332,7 +398,7 @@ mod tests {
         keys.dedup();
         assert_eq!(keys.len(), Spell::ALL.len());
         for school in School::ALL {
-            assert!(Spell::ALL.iter().any(|s| s.school() == school), "{school:?} has no spells");
+            assert!(Spell::ALL.iter().filter(|s| s.school() == school).count() >= 3, "{school:?} needs three spells");
             assert_eq!(School::from_key(school.key()), Some(school));
         }
     }

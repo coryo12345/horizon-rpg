@@ -17,3 +17,11 @@ Abilities unlock as skills level, and go on the five-slot ability bar (arrange i
 | Volley | Archery | 5 | 14s / 11s | Loose a fan of arrows where you aim. |
 | Berserk | Unarmed | 5 | 88s / 67s | Fight with fury: more strength and speed. |
 | Shield Wall | Defense | 5 | 88s / 67s | Brace: resist and absorb incoming damage. |
+| Lunge | Swords | 25 | 9s / 7s | Dart forward and cut down whatever is ahead of you. |
+| Hurl Axe | Axes | 25 | 7s / 6s | Throw a spinning axe at your target, knocking it back. |
+| Piercing Shot | Archery | 25 | 14s / 11s | An arrow that passes through every foe in a line. |
+| Shockwave | Unarmed | 25 | 14s / 11s | Pound the ground: foes around you are hurled away and slowed. |
+| Second Wind | Defense | 25 | 112s / 90s | Catch your breath: recover health at once and regenerate. |
+| Blast Mining | Mining | 25 | 56s / 45s | Blow open the rock where you look. You're spared the blast. |
+| Green Thumb | Farming | 25 | 42s / 33s | Crops around you shoot up several stages of growth. |
+| Angler's Fortune | Fishing | 5 | 296s / 225s | For a while, luck favours your line and catches teach twice as much. |

@@ -30,6 +30,7 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 |---|---|---|---|
 | Ice Shard | 12 / 17 | 1s | A shard of ice that wounds, chills and slows. |
 | Frost Nova | 25 / 35 | 6s | Frost bursts out from you, freezing all around. |
+| Blizzard | 35 / 49 | 10s | Call down a storm of ice where you aim, freezing all caught in it. |
 
 ## Storm
 
@@ -37,6 +38,7 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 |---|---|---|---|
 | Gust | 15 / 21 | 2s | A howling wind charge that hurls foes back. |
 | Chain Lightning | 30 / 42 | 6s | Lightning strikes your target and leaps to others. |
+| Tempest | 35 / 49 | 10s | Lightning strikes every foe around you. |
 
 ## Nature
 
@@ -44,6 +46,7 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 |---|---|---|---|
 | Heal | 20 / 28 | 6s | Mend your wounds. |
 | Entangle | 15 / 21 | 4s | Roots seize your target in place. |
+| Rejuvenate | 30 / 42 | 15s | Lasting renewal for you and the players near you. |
 
 ## Arcane
 
@@ -51,6 +54,7 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 |---|---|---|---|
 | Blink | 15 / 21 | 4s | Vanish and reappear where you look. |
 | Mana Shield | 30 / 42 | 20s | A barrier of mana absorbs incoming harm. |
+| Arcane Barrage | 25 / 35 | 4s | Bolts of force seek out several foes in front of you. |
 
 ## Shadow
 
@@ -58,6 +62,7 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 |---|---|---|---|
 | Life Drain | 20 / 28 | 2s | Draw life from your target into yourself. |
 | Wither Bolt | 25 / 35 | 4s | Curse your target to wither away. |
+| Shadow Step | 20 / 28 | 6s | Step through the shadows behind your target and strike, unseen. |
 
 ## Holy
 
@@ -65,5 +70,6 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 |---|---|---|---|
 | Smite | 25 / 35 | 5s | Holy lightning. Undead suffer double. |
 | Sanctuary | 40 / 56 | 30s | Bless yourself and nearby allies with recovery. |
+| Radiance | 30 / 42 | 8s | Holy light bursts from you, searing foes (undead most) and mending you. |
 
 Tiers run I to V.

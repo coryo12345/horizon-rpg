@@ -7,7 +7,7 @@ const PAD: f32 = 8.0;
 pub const HEADER_H: f32 = 22.0;
 pub const SLOT: f32 = 26.0;
 const SLOT_GAP: f32 = 8.0;
-pub const TILE: f32 = 22.0;
+pub const TILE: f32 = 20.0;
 const TILE_GAP: f32 = 3.0;
 const DETAIL_H: f32 = 40.0;
 
@@ -80,7 +80,7 @@ mod tests {
         let l = LoadoutLayout::new([427.0, 240.0], 5);
         assert_eq!(l.slots.len(), 5);
         assert!(l.slots[4].right() <= l.panel.right() && l.slots[0].x >= l.panel.x);
-        let secs = l.sections(&[11, 15]);
+        let secs = l.sections(&[crate::rpg::abilities::Ability::ALL.len(), crate::rpg::magic::Spell::ALL.len()]);
         let last = secs[1].1.last().unwrap();
         assert!(last.bottom() <= l.detail.y, "{} > {}", last.bottom(), l.detail.y);
         assert_eq!(l.slot_at([l.slots[2].x + 1.0, l.slots[2].y + 1.0]), Some(2));

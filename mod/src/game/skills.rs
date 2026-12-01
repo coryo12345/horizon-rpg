@@ -184,12 +184,9 @@ pub fn on_damage_post(event: &LivingDamagePostEvent<'_>) {
     if let Some(player) = attacker
         && event.source.causing != event.entity
     {
-        sessions.combat.push(CombatEvent::Dealt {
-            player,
-            damage_type: event.source.damage_type.to_owned(),
-            target: event.kind.to_owned(),
-            damage,
-        });
+        // Bosses are scored as bosses, not as the mob they're built on.
+        let target = if super::delves::is_boss(event.entity as u32) { "rpg:boss".to_owned() } else { event.kind.to_owned() };
+        sessions.combat.push(CombatEvent::Dealt { player, damage_type: event.source.damage_type.to_owned(), target, damage });
     }
     if let Some(player) = victim {
         sessions.combat.push(CombatEvent::Taken {
@@ -251,7 +248,15 @@ fn grant_if_earning(host: &mut dyn ServerHost, uuid: u128, skill: Skill, xp: u64
 
 /// A catch on the line: Fishing XP for each item caught.
 pub fn on_item_fished(host: &mut dyn ServerHost, event: &mut mod_api::ItemFishedEvent<'_>) -> Flow {
-    let xp: u64 = event.drops.iter().map(|stack| sources::fishing_xp(&stack.item().id(host))).sum();
+    let mut xp: u64 = event.drops.iter().map(|stack| sources::fishing_xp(&stack.item().id(host))).sum();
+    // Angler's Fortune: catches teach twice as much.
+    let fortune = {
+        let sessions = session::lock();
+        sessions.players.get(&event.player).is_some_and(|s| s.has_buff(crate::rpg::abilities::Ability::AnglersFortune, sessions.now))
+    };
+    if fortune {
+        xp *= 2;
+    }
     grant_if_earning(host, event.player, Skill::Fishing, xp);
     Flow::Continue
 }

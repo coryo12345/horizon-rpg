@@ -20,7 +20,7 @@
 | `/rpg mana [player]` | operator | refill mana |
 | `/rpg gear [rarity] [level]` | operator | a random piece of gear |
 
-Spell keys for `/rpg bar` and `/rpg tome`: `firebolt`, `fireball`, `flame_wave`, `ice_shard`, `frost_nova`, `gust`, `chain_lightning`, `heal`, `entangle`, `blink`, `mana_shield`, `life_drain`, `wither_bolt`, `smite`, `sanctuary`. Ability keys: `leap`, `dash`, `super_breaker`, `tree_feller`, `giga_drill`, `bountiful_harvest`, `blade_flurry`, `skull_splitter`, `volley`, `berserk`, `shield_wall`.
+Spell keys for `/rpg bar` and `/rpg tome`: `firebolt`, `fireball`, `flame_wave`, `ice_shard`, `frost_nova`, `gust`, `chain_lightning`, `heal`, `entangle`, `blink`, `mana_shield`, `life_drain`, `wither_bolt`, `smite`, `sanctuary`, `blizzard`, `tempest`, `rejuvenate`, `arcane_barrage`, `shadow_step`, `radiance`. Ability keys: `leap`, `dash`, `super_breaker`, `tree_feller`, `giga_drill`, `bountiful_harvest`, `blade_flurry`, `skull_splitter`, `volley`, `berserk`, `shield_wall`, `lunge`, `hurl_axe`, `piercing_shot`, `shockwave`, `second_wind`, `blast_mining`, `green_thumb`, `anglers_fortune`.
 
 ## Server settings
 

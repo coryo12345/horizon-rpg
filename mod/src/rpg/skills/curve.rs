@@ -3,13 +3,13 @@
 /// The highest level a skill can reach.
 pub const MAX_LEVEL: u32 = 100;
 
-/// XP needed to go from `level` to `level + 1`: `100 + 18·L^1.45`. Quick early levels, a long
-/// late game (≈110k total XP to reach 50, ≈590k to reach 100).
+/// XP needed to go from `level` to `level + 1`: `150 + 24·L^1.5`. Early levels come in an
+/// evening, the late game is long (≈4k total XP to reach 10, ≈170k to 50, ≈960k to 100).
 pub fn xp_to_next(level: u32) -> u64 {
     if level >= MAX_LEVEL {
         return u64::MAX;
     }
-    (100.0 + 18.0 * (level as f64).powf(1.45)).floor() as u64
+    (150.0 + 24.0 * (level as f64).powf(1.5)).floor() as u64
 }
 
 /// Total XP needed to reach `level` from zero.
@@ -50,7 +50,7 @@ mod tests {
 
     #[test]
     fn curve_is_increasing() {
-        assert_eq!(xp_to_next(0), 100);
+        assert_eq!(xp_to_next(0), 150);
         for l in 1..MAX_LEVEL {
             assert!(xp_to_next(l) > xp_to_next(l - 1));
         }
@@ -61,8 +61,9 @@ mod tests {
     fn totals_are_in_designed_range() {
         let to50 = total_xp_for(50);
         let to100 = total_xp_for(100);
-        assert!((90_000..130_000).contains(&to50), "{to50}");
-        assert!((500_000..700_000).contains(&to100), "{to100}");
+        assert!((3_500..5_000).contains(&total_xp_for(10)));
+        assert!((150_000..200_000).contains(&to50), "{to50}");
+        assert!((850_000..1_100_000).contains(&to100), "{to100}");
     }
 
     #[test]

@@ -166,7 +166,119 @@ fn apply(host: &mut dyn ServerHost, player: PlayerRef, ability: Ability, level: 
         }
         Ability::Volley => volley(host, &ctx, level),
         Ability::BountifulHarvest => harvest(host, &ctx),
+        Ability::Lunge => {
+            let [x, _, z] = ctx.flat_look();
+            player.set_velocity(host, [x * 1.6, 0.2, z * 1.6]);
+            for at in ctx.strike(host, 4.5, Some(0.5), ability.damage(level)) {
+                ctx.particles_at(host, px.sweep, at, 1, 0.0);
+            }
+            ctx.sound(host, "minecraft:entity.player.attack.sweep", 1.3);
+        }
+        Ability::HurlAxe => {
+            if let Some((target, at)) = super::spells::ray(host, &ctx, 16.0, px.crit) {
+                if target.hurt(host, "minecraft:player_attack", ability.damage(level), Some(ctx.entity), Some(ctx.entity)) == Some(true) {
+                    let [lx, _, lz] = ctx.flat_look();
+                    target.push(host, [lx * 0.8, 0.3, lz * 0.8]);
+                }
+                ctx.particles_at(host, px.crit, at, 12, 0.3);
+            }
+            ctx.sound(host, "minecraft:item.trident.throw", 0.8);
+        }
+        Ability::PiercingShot => {
+            for (target, at) in super::spells::line(host, &ctx, 32.0, px.crit) {
+                target.hurt(host, "minecraft:arrow", ability.damage(level), Some(ctx.entity), Some(ctx.entity));
+                ctx.particles_at(host, px.crit, at, 8, 0.3);
+            }
+            ctx.sound(host, "minecraft:item.crossbow.shoot", 0.6);
+        }
+        Ability::Shockwave => {
+            let damage = ability.damage(level);
+            for e in ctx.targets(host, 4.0, None) {
+                e.hurt(host, "minecraft:player_attack", damage, Some(ctx.entity), Some(ctx.entity));
+                if let Some([ex, _, ez]) = e.position(host) {
+                    let (dx, dz) = (ex - ctx.pos[0], ez - ctx.pos[2]);
+                    let d = (dx * dx + dz * dz).sqrt().max(0.5);
+                    e.push(host, [dx / d * 1.2, 0.5, dz / d * 1.2]);
+                }
+                if let Some(living) = host.living(e) {
+                    living.add_effect(host, &ActiveEffect::new(fx.slowness, 60, 1, false, true, true));
+                }
+            }
+            for i in 0..24 {
+                let a = i as f64 / 24.0 * std::f64::consts::TAU;
+                ctx.particles_at(host, px.poof, [ctx.pos[0] + a.cos() * 2.5, ctx.pos[1] + 0.2, ctx.pos[2] + a.sin() * 2.5], 2, 0.2);
+            }
+            ctx.sound(host, "minecraft:item.mace.smash_ground_heavy", 1.0);
+        }
+        Ability::SecondWind => {
+            if let Some(living) = host.living(ctx.entity) {
+                living.heal(host, Ability::second_wind_heal(level));
+            }
+            ctx.effect(host, fx.regeneration, 100, 0);
+            ctx.particles(host, px.heart, 8, 0.6);
+            ctx.sound(host, "minecraft:entity.player.levelup", 1.6);
+        }
+        Ability::BlastMining => {
+            match super::spells::ray_point(host, &ctx, 8.0) {
+                Some(at) => {
+                    // Resistance V for half a second: the blast can't touch its miner.
+                    ctx.effect(host, fx.resistance, 10, 4);
+                    let _ = ctx.level.explode(
+                        host,
+                        None,
+                        at,
+                        Ability::blast_power(level),
+                        false,
+                        mod_api::ExplosionInteraction::Block,
+                        mod_api::ExplosionSettings::default(),
+                    );
+                }
+                None => {
+                    ctx.particles(host, px.smoke, 6, 0.4);
+                    let msg = "No rock in reach to blast.".to_string();
+                    session::lock().notify(player.uuid(), Notice::Refused(msg));
+                }
+            }
+        }
+        Ability::GreenThumb => grow(host, &ctx, Ability::growth_stages(level)),
+        Ability::AnglersFortune => {
+            ctx.effect(host, fx.luck, duration, 2);
+            ctx.particles(host, px.happy, 16, 0.8);
+            ctx.sound(host, "minecraft:entity.fishing_bobber.splash", 1.2);
+        }
     }
+}
+
+/// Green Thumb: every crop within 4 blocks grows `stages` steps (never past grown).
+fn grow(host: &mut dyn ServerHost, ctx: &Ctx, stages: u32) {
+    let [px, py, pz] = ctx.pos.map(|v| v.floor() as i32);
+    let mut grown = 0;
+    for dx in -4..=4 {
+        for dz in -4..=4 {
+            for dy in -1..=1 {
+                let pos = [px + dx, py + dy, pz + dz];
+                let Some(state) = ctx.level.block_state(host, pos) else { continue };
+                let Some(name) = host.block_state_string(state) else { continue };
+                let parsed = ParsedState::parse(&name);
+                let Some(max) = sources::block_xp(parsed.block).and_then(|xp| xp.mature_age) else { continue };
+                let Some(age) = parsed.prop_u32("age") else { continue };
+                if age >= max {
+                    continue;
+                }
+                let next = name.replace(&format!("age={age}"), &format!("age={}", (age + stages).min(max)));
+                if let Some(id) = host.block_state_id(&next)
+                    && ctx.level.set_block(host, pos, id, BlockUpdateFlags::CLIENTS | BlockUpdateFlags::NEIGHBORS) == Ok(true)
+                {
+                    grown += 1;
+                    if let Some(p) = registry::particles() {
+                        ctx.particles_at(host, p.happy, [pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5], 3, 0.3);
+                    }
+                }
+            }
+        }
+    }
+    let _ = grown;
+    ctx.sound(host, "minecraft:item.bone_meal.use", 0.8);
 }
 
 /// Everything an ability needs to know about its user.

@@ -8,6 +8,10 @@ Novice (0), Apprentice (10), Journeyman (20), Adept (30), Expert (40), Veteran (
 
 Placed blocks give no XP (the mod remembers what players placed).
 
+Levels slow down as you climb: 150 XP for the first level, 908 for level 10 to 11, 8635 for 50 to 51. In total: 4162 XP to reach 10, 32253 to 25, 172961 to 50, 962985 to 100.
+
+Combat XP is the damage dealt times the target's worth: a zombie (20 health) is worth about 40 XP, a vindicator about 72, a delve boss's every point 1.5x. Animals are worth little, players nothing.
+
 ## Mining
 
 Break stone and ores. More drops, faster digging. *(Gathering)*
@@ -19,7 +23,7 @@ Break stone and ores. More drops, faster digging. *(Gathering)*
 
 XP from: stone (4), cobblestone (3), deepslate (5), cobbled deepslate (4), granite (4), diorite (4), andesite (4), tuff (4), calcite (5), dripstone block (5), sandstone (4), red sandstone (4), terracotta (5), netherrack (2), basalt (4), blackstone (5), end stone (6), obsidian (30), crying obsidian (40), amethyst block (10), glowstone (8), magma block (6), packed ice (4), blue ice (8), coal ore (15), deepslate coal ore (18), copper ore (12), deepslate copper ore (15), iron ore (25), deepslate iron ore (30), gold ore (35), deepslate gold ore (42), redstone ore (20), deepslate redstone ore (24), lapis ore (40), deepslate lapis ore (48), diamond ore (100), deepslate diamond ore (120), emerald ore (120), deepslate emerald ore (140), nether quartz ore (20), nether gold ore (15), ancient debris (300).
 
-Abilities: [Super Breaker](abilities.md) at 5.
+Abilities: [Super Breaker](abilities.md) at 5, [Blast Mining](abilities.md) at 25.
 
 ## Woodcutting
 
@@ -58,7 +62,7 @@ Harvest grown crops. Bigger harvests and replanting. *(Gathering)*
 
 XP from: wheat (10), carrots (10), potatoes (10), beetroots (10), nether wart (12), cocoa (10), sweet berry bush (6), torchflower crop (15), pitcher crop (15), melon (12), pumpkin (12), sugar cane (4), cactus (4), bamboo (2), kelp plant (2).
 
-Abilities: [Bountiful Harvest](abilities.md) at 5.
+Abilities: [Bountiful Harvest](abilities.md) at 5, [Green Thumb](abilities.md) at 25.
 
 ## Fishing
 
@@ -67,6 +71,8 @@ Catch fish. Better treasure and quicker bites. *(Gathering)*
 | Passive | Level 25 | Level 50 | Level 100 |
 |---|---|---|---|
 | Treasure Chance | 7.5% | 15.0% | 30.0% |
+
+Abilities: [Angler's Fortune](abilities.md) at 5.
 
 ## Swords
 
@@ -77,7 +83,7 @@ Fight with swords. Critical strikes and bleeding wounds. *(Combat)*
 | Damage | +6.2% | +12.5% | +25.0% |
 | Critical Strike | 3.0% | 6.0% | 12.0% |
 
-Abilities: [Blade Flurry](abilities.md) at 5.
+Abilities: [Blade Flurry](abilities.md) at 5, [Lunge](abilities.md) at 25.
 
 ## Axes
 
@@ -88,7 +94,7 @@ Fight with axes. Armor-piercing blows and cleaves. *(Combat)*
 | Damage | +6.2% | +12.5% | +25.0% |
 | Armor Pierce | +0.8 | +1.5 | +3.0 |
 
-Abilities: [Skull Splitter](abilities.md) at 5.
+Abilities: [Skull Splitter](abilities.md) at 5, [Hurl Axe](abilities.md) at 25.
 
 ## Archery
 
@@ -99,7 +105,7 @@ Hit with bows and crossbows. Longer shots earn more. *(Combat)*
 | Damage | +6.2% | +12.5% | +25.0% |
 | Arrow Retrieval | 7.5% | 15.0% | 30.0% |
 
-Abilities: [Volley](abilities.md) at 5.
+Abilities: [Volley](abilities.md) at 5, [Piercing Shot](abilities.md) at 25.
 
 ## Unarmed
 
@@ -109,7 +115,7 @@ Fight barehanded. Heavier fists and berserk fury. *(Combat)*
 |---|---|---|---|
 | Bonus Damage | +1.0 | +2.0 | +4.0 |
 
-Abilities: [Berserk](abilities.md) at 5.
+Abilities: [Berserk](abilities.md) at 5, [Shockwave](abilities.md) at 25.
 
 ## Defense
 
@@ -119,7 +125,7 @@ Take hits and live. Shrug off damage and knockback. *(Combat)*
 |---|---|---|---|
 | Damage Reduction | 3.8% | 7.5% | 15.0% |
 
-Abilities: [Shield Wall](abilities.md) at 5.
+Abilities: [Shield Wall](abilities.md) at 5, [Second Wind](abilities.md) at 25.
 
 ## Acrobatics
 
