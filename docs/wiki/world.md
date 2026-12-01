@@ -15,6 +15,8 @@ When a world is created, the mod plans a realm in a 3 km square around spawn: 3 
 | Village | 30 blocks | a tavern (always in the starter village), smithy, houses, farms |
 | Hamlet | 16 blocks | a few houses and farms |
 
+Towns and capitals are walled: a stone ring with towers, and gates where the streets and roads leave, each watched by guards (two at a capital's gates) who keep their post day and night.
+
 Buildings are composed from parts in the kingdom's style (five palettes), with furnished interiors, signs and chests.
 
 ## Roads

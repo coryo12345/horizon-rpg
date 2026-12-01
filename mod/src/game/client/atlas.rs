@@ -293,6 +293,19 @@ pub fn render(draw: &mut dyn DrawContext, mouse: [f32; 2]) {
                 tooltip = Some(capital_first(&p.name));
             }
         }
+        // Town and capital walls, once seen.
+        for s in atlas.settlements.iter().filter(|s| matches!(s.kind, SettlementKind::Capital | SettlementKind::Town)) {
+            if !explored.seen(s.pos) || view.scale > 8.0 {
+                continue;
+            }
+            let wr = s.radius as f64 + 4.0;
+            let steps = ((wr * std::f64::consts::TAU / view.scale) / 2.0).ceil().max(12.0) as usize;
+            for i in 0..steps {
+                let a = i as f64 / steps as f64 * std::f64::consts::TAU;
+                let p = view.to_screen(rect, [s.pos[0] as f64 + a.cos() * wr, s.pos[1] as f64 + a.sin() * wr]);
+                draw.fill([p[0] - 0.75, p[1] - 0.75, 1.5, 1.5], 0xFFA8A8A0);
+            }
+        }
         // Settlements: capitals are known to all; the rest once seen.
         for s in &atlas.settlements {
             let known = explored.seen(s.pos) || s.kind == SettlementKind::Capital;

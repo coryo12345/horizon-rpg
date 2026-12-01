@@ -600,20 +600,48 @@ fn is_tree(s: &str) -> bool {
     s.contains("_log[") || s.contains("_leaves[") || s.contains("vine") || s.starts_with("minecraft:bee_nest") || s.contains("_wood[")
 }
 
-/// Each overworld tick: clear the trees standing on a few chunks' roads.
-pub fn clear_road_trees(host: &mut dyn mod_api::ServerHost, level: mod_api::LevelRef) {
-    let batch: Vec<[i32; 2]> = {
-        let mut q = NEW_CHUNKS.lock().unwrap_or_else(|p| p.into_inner());
-        let n = q.len().min(4);
-        q.drain(..n).collect()
-    };
-    if batch.is_empty() {
-        return;
+/// The columns of a chunk to clear of trees: its roads, and inside settlements everything but
+/// the buildings.
+fn clearing_columns(realm: &Realm, chunk: [i32; 2]) -> Vec<(i32, i32)> {
+    let mut cols: Vec<(i32, i32)> = realm.index.roads_in(chunk).iter().map(|c| (c.x, c.z)).collect();
+    let (x0, z0) = (chunk[0] * 16, chunk[1] * 16);
+    for s in &realm.plan.settlements {
+        let reach = s.radius as f64 + 4.0;
+        let nearest = [s.center[0].clamp(x0, x0 + 15), s.center[1].clamp(z0, z0 + 15)];
+        if crate::rpg::world::plan::dist(nearest, s.center) > reach {
+            continue;
+        }
+        let Some(layout) = realm.index.layout(s.id) else { continue };
+        for z in z0..z0 + 16 {
+            for x in x0..x0 + 16 {
+                if crate::rpg::world::plan::dist([x, z], s.center) > reach {
+                    continue;
+                }
+                let in_building = layout.plots.iter().any(|p| {
+                    let [ex, ez] = p.spec.half_extents();
+                    (x - p.center[0]).abs() <= ex + 1 && (z - p.center[1]).abs() <= ez + 1
+                });
+                if !in_building {
+                    cols.push((x, z));
+                }
+            }
+        }
     }
+    cols.sort_unstable();
+    cols.dedup();
+    cols
+}
+
+/// Each overworld tick: clear the trees off a few new chunks' roads and settlements.
+pub fn clear_road_trees(host: &mut dyn mod_api::ServerHost, level: mod_api::LevelRef) {
     let Some(realm) = level.seed(host).and_then(realm_for) else { return };
     let Some(air) = host.block_state_id("minecraft:air") else { return };
-    for chunk in batch {
-        let columns: Vec<(i32, i32)> = realm.index.roads_in(chunk).iter().map(|c| (c.x, c.z)).collect();
+    // About a chunk's worth of columns per tick, so a town's chunks don't stall the server.
+    let mut budget = 300usize;
+    while budget > 0 {
+        let Some(chunk) = NEW_CHUNKS.lock().unwrap_or_else(|p| p.into_inner()).pop() else { return };
+        let columns = clearing_columns(&realm, chunk);
+        budget = budget.saturating_sub(columns.len().max(16));
         if columns.is_empty() {
             continue;
         }

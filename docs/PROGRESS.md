@@ -207,11 +207,15 @@ balance, server guide), settlement walls and gates.
       few per tick have logs, leaves and vines cleared from their road and street columns
       (vegetation generates after structures). **Verified:** a new world's village streets and
       road are clear.
-- Known: trees still grow beside buildings and their canopies can overhang streets.
+- [x] Tree clearing covers the whole inside of settlements (to the wall), not only streets,
+      sparing building footprints; about a chunk's worth of columns per tick. **Verified:** a
+      capital in a forest comes out clear inside its wall.
+- [x] All three palettes seen in game so far look right (Southern terracotta, Northern slate and
+      timber, spruce); walls show on the map as rings once seen.
   Buildings sit at their centre's height (beardifier smooths the rest); doors can be a
   block or two off the street on slopes. Mod `eprintln!` (unknown block-state warnings)
-  doesn't reach `latest.log`, so block strings are only checked visually. All settlements
-  seen so far used the Southern palette; the other four are unit-tested only.
+  doesn't reach `latest.log`, so block strings are only checked visually. Two of the five
+  palettes haven't been seen in game yet.
 
 - [x] **Phase 11a: gear.** Core `rpg/loot`: rarities (Common → Legendary, 0–4 affixes), 24 bases
       (vanilla swords, axes, bows, armour sets; the mod's `rpg:wand` and `rpg:staff`), 11

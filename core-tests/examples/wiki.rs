@@ -272,6 +272,7 @@ fn world() -> String {
     ] {
         let _ = writeln!(s, "| {} | {} blocks | {what} |", cap(k.name()), k.radius());
     }
+    s.push_str("\nTowns and capitals are walled: a stone ring with towers, and gates where the streets and roads leave, each watched by guards (two at a capital's gates) who keep their post day and night.\n");
     s.push_str("\nBuildings are composed from parts in the kingdom's style (five palettes), with furnished interiors, signs and chests.\n\n## Roads\n\nHighways join capitals (wide, paved, lamp-lit), roads join towns, trails reach villages and hamlets. Bridges cross water. Travellers walk them.\n\n## Places along the roads\n\n| Place | |\n|---|---|\n");
     for k in PoiKind::ALL {
         let what = match k {
