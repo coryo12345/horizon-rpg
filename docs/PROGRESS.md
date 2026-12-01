@@ -5,7 +5,8 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 5: Magic**, first cut done and verified. Next: Phase 6 (world plan).
+**Phase 6: World plan** core done (tested, previewed). Next: Phase 7, placing it in the
+world.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -80,7 +81,23 @@ build and test is `docs/DEVELOPMENT.md`.
 ### Next up
 - [ ] Break-speed passive (`player_break_speed`, both sides; client uses `client::state`).
 - [ ] Gear: wands/staves/robes with mana and spell power (custom attributes).
-- [ ] **Phase 6: world plan** (kingdoms, settlements, roads), the biggest system.
+- [x] **Phase 6: world plan core** (`rpg/world`). Terrain grid sampled through a
+      `TerrainSampler` trait; procedural languages (5 families, narrowed per kingdom);
+      kingdoms (3–5, Poisson-spaced on land, culture, heraldry, temperament); settlements
+      (capital, 2–4 towns, 3–6 villages, 2–4 hamlets per kingdom on flat land, plus a starter
+      village near spawn); roads (MST + loop edges, A* over slope/water with road reuse,
+      Chaikin-smoothed: highways between capitals, roads, trails); roadside POIs (inn,
+      waystone, signpost, watchtower at borders, bandit/merchant camps, shrine, ruin, well,
+      farmstead; weighted by tier and temperament). Plan has a save codec (~tens of KB).
+      Map preview: `cargo run --release --manifest-path core-tests/Cargo.toml --example
+      worldmap -- <seed> <out.ppm>` (renders over fake noise terrain). Planning takes ~5 ms
+      after sampling.
+
+### Next up (Phase 7: placement)
+- [ ] `TerrainSampler` over `GenerationContext::base_height` (land/water from surface vs
+      ocean floor heightmaps); global plan cache per seed; save plan to a level attachment.
+- [ ] Structure type `rpg:realm` in a spacing-1 structure set; per-chunk pieces for roads,
+      POIs and settlements (start with plazas and markers, then the building composer).
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
@@ -88,7 +105,7 @@ build and test is `docs/DEVELOPMENT.md`.
 3. UI framework + keybinds ✅
 4. Abilities ✅
 5. Magic ✅ (gear pending)
-6. World plan
+6. World plan ✅ (core)
 7. Placement (realm structure type, roads, buildings)
 8. NPCs
 9. Quests
