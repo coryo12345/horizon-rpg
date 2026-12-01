@@ -197,7 +197,11 @@ balance, server guide), settlement walls and gates.
       click to buy, click to sell one, right-click to sell all; the server validates and moves
       items and coins. **Verified in game:** sold 10 iron ingots, bought a bucket with change.
       `/rpg npcs` lists nearby residents with entity ids and professions.
-- Known: vegetation runs after structures, so trees grow on streets and beside buildings.
+- [x] Trees off roads: newly generated overworld chunks (`chunk_load`, `new`) are queued and a
+      few per tick have logs, leaves and vines cleared from their road and street columns
+      (vegetation generates after structures). **Verified:** a new world's village streets and
+      road are clear.
+- Known: trees still grow beside buildings and their canopies can overhang streets.
   Buildings sit at their centre's height (beardifier smooths the rest); doors can be a
   block or two off the street on slopes. Mod `eprintln!` (unknown block-state warnings)
   doesn't reach `latest.log`, so block strings are only checked visually. All settlements

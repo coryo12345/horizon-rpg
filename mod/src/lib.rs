@@ -13,7 +13,7 @@ use mod_api::{
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
     RegistrationContext, PlayerBrewedPotionEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
-    RunModCommandEvent, PlayerBreakSpeedEvent, RegisterConfigsEvent, ConfigLoadingEvent, ConfigReloadingEvent, RegisterEntityRenderersEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
+    RunModCommandEvent, PlayerBreakSpeedEvent, ChunkLoadEvent, RegisterConfigsEvent, ConfigLoadingEvent, ConfigReloadingEvent, RegisterEntityRenderersEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
 };
 
 #[derive(Default)]
@@ -68,7 +68,14 @@ impl Hooks for Mod {
             game::abilities::on_level_tick(host, event.level);
             game::worldgen::sync_saved_plan(host, event.level);
             game::npc::on_level_tick(host, event.level);
+            if event.level.dimension().id(host).as_deref() == Some("minecraft:overworld") {
+                game::worldgen::clear_road_trees(host, event.level);
+            }
         }
+    }
+
+    fn chunk_load(&self, _host: &mut dyn ServerHost, event: &mut ChunkLoadEvent<'_>) {
+        game::worldgen::on_chunk_load(event);
     }
 
     fn server_stopped(&self, _host: &mut dyn ServerHost, _event: &mut ServerStoppedEvent) {

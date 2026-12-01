@@ -565,3 +565,55 @@ fn get_ints(tag: &Compound, key: &str) -> Result<Vec<i32>, StructureError> {
 pub fn chunk_key(x: i32, z: i32) -> [i32; 2] {
     chunk_of(x, z)
 }
+
+// ---- clearing trees off roads ----
+
+/// New chunks with road or street columns, waiting for their trees to be cleared. Vegetation
+/// generates after structures, so trees can grow on roads; this takes them off again.
+static NEW_CHUNKS: Mutex<Vec<[i32; 2]>> = Mutex::new(Vec::new());
+
+/// A chunk generated: remember it if the realm paves anything in it.
+pub fn on_chunk_load(event: &mod_api::ChunkLoadEvent<'_>) {
+    if event.new && event.dimension == "minecraft:overworld" {
+        NEW_CHUNKS.lock().unwrap_or_else(|p| p.into_inner()).push(event.chunk);
+    }
+}
+
+fn is_tree(s: &str) -> bool {
+    s.contains("_log[") || s.contains("_leaves[") || s.contains("vine") || s.starts_with("minecraft:bee_nest") || s.contains("_wood[")
+}
+
+/// Each overworld tick: clear the trees standing on a few chunks' roads.
+pub fn clear_road_trees(host: &mut dyn mod_api::ServerHost, level: mod_api::LevelRef) {
+    let batch: Vec<[i32; 2]> = {
+        let mut q = NEW_CHUNKS.lock().unwrap_or_else(|p| p.into_inner());
+        let n = q.len().min(4);
+        q.drain(..n).collect()
+    };
+    if batch.is_empty() {
+        return;
+    }
+    let Some(realm) = level.seed(host).and_then(realm_for) else { return };
+    let Some(air) = host.block_state_id("minecraft:air") else { return };
+    for chunk in batch {
+        let columns: Vec<(i32, i32)> = realm.index.roads_in(chunk).iter().map(|c| (c.x, c.z)).collect();
+        if columns.is_empty() {
+            continue;
+        }
+        let tops = host.surface_heights("minecraft:overworld", &columns, mod_api::Heightmap::MotionBlocking).unwrap_or_default();
+        for ((x, z), top) in columns.iter().zip(tops) {
+            let Some(top) = top else { continue };
+            // From the top down, while it's tree: logs, leaves, vines.
+            for y in (top - 24..top).rev() {
+                let s = level.block_state(host, [*x, y, *z]).and_then(|st| host.block_state_string(st)).unwrap_or_default();
+                if s == "minecraft:air" {
+                    continue;
+                }
+                if !is_tree(&s) {
+                    break;
+                }
+                let _ = level.set_block(host, [*x, y, *z], air, mod_api::BlockUpdateFlags::CLIENTS);
+            }
+        }
+    }
+}
