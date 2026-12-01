@@ -6,5 +6,9 @@
   "item.rpg.tome_arcane": "Tome of Arcane",
   "item.rpg.tome_shadow": "Tome of Shadow",
   "item.rpg.tome_holy": "Tome of Holy",
-  "entity.rpg.npc": "Resident"
+  "entity.rpg.npc": "Resident",
+  "item.rpg.copper_coin": "Copper Coin",
+  "item.rpg.silver_coin": "Silver Coin",
+  "item.rpg.gold_coin": "Gold Coin",
+  "key.rpg.journal": "Quest journal"
 }

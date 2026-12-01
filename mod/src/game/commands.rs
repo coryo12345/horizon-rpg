@@ -43,7 +43,7 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("popups") => popups(cmd, source_player),
         Some("bar") => bar(cmd, source_player),
         Some("realm") => realm(host, source_player),
-        Some("npcs") => vec![text::colored(super::npc::summary(), GREY)],
+        Some("npcs") => super::npc::report(host, source_player),
         Some("resetcooldowns") => reset_cooldowns(cmd, source_player),
         Some("tome") => tome(host, cmd, source_player),
         Some("mana") => refill_mana(cmd, source_player),

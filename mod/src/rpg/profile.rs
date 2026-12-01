@@ -2,6 +2,7 @@
 //! synced to the owning client), encoded as a record so fields can be added over time.
 use crate::rpg::abilities::{AbilityBar, Cooldowns};
 use crate::rpg::magic::{Spell, Spellbook};
+use crate::rpg::quest::QuestLog;
 use crate::rpg::skills::SkillSet;
 use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
 
@@ -12,6 +13,7 @@ mod field {
     pub const BAR: u32 = 3;
     pub const COOLDOWNS: u32 = 4;
     pub const SPELLS: u32 = 5;
+    pub const QUESTS: u32 = 6;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +23,7 @@ pub struct PlayerProfile {
     pub bar: AbilityBar,
     pub cooldowns: Cooldowns,
     pub spells: Spellbook,
+    pub quests: QuestLog,
 }
 
 impl Default for PlayerProfile {
@@ -31,7 +34,7 @@ impl Default for PlayerProfile {
         bar.assign(&Spell::Firebolt.action_key());
         let mut spells = Spellbook::default();
         spells.learn(Spell::Firebolt, 1);
-        Self { skills: SkillSet::default(), settings: Settings::default(), bar, cooldowns: Cooldowns::default(), spells }
+        Self { skills: SkillSet::default(), settings: Settings::default(), bar, cooldowns: Cooldowns::default(), spells, quests: QuestLog::default() }
     }
 }
 
@@ -57,6 +60,7 @@ impl Codec for PlayerProfile {
         w.field(field::BAR, |w| self.bar.encode(w));
         w.field(field::COOLDOWNS, |w| self.cooldowns.encode(w));
         w.field(field::SPELLS, |w| self.spells.encode(w));
+        w.field(field::QUESTS, |w| self.quests.encode(w));
     }
 
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -73,6 +77,7 @@ impl Codec for PlayerProfile {
                 field::BAR => p.bar = AbilityBar::decode(r)?,
                 field::COOLDOWNS => p.cooldowns = Cooldowns::decode(r)?,
                 field::SPELLS => p.spells = Spellbook::decode(r)?,
+                field::QUESTS => p.quests = QuestLog::decode(r)?,
                 _ => {}
             }
             Ok(())

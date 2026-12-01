@@ -137,6 +137,48 @@ def item_files(name: str):
     })
 
 
+# Coin: (face, rim, shine, dark) colours.
+COINS = {
+    "copper_coin": ((0xC8, 0x74, 0x3C), (0x8A, 0x46, 0x22), (0xF0, 0xB0, 0x80), (0x5A, 0x2C, 0x14)),
+    "silver_coin": ((0xC8, 0xCC, 0xD4), (0x84, 0x8A, 0x96), (0xF4, 0xF8, 0xFF), (0x4A, 0x4E, 0x58)),
+    "gold_coin": ((0xF0, 0xC8, 0x3C), (0xB0, 0x84, 0x1C), (0xFF, 0xF0, 0xA0), (0x6A, 0x4A, 0x0C)),
+}
+
+
+def coin(face, rim, shine, dark):
+    """A small stack of three coins, the top one face-up with a crown stamp."""
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+
+    def put(x, y, c):
+        if 0 <= x < 16 and 0 <= y < 16:
+            px[x, y] = (*c, 255)
+
+    def disc(cx, cy, rx, ry, top):
+        for y in range(cy - ry - 1, cy + ry + 2):
+            for x in range(cx - rx - 1, cx + rx + 2):
+                d = ((x - cx) / (rx + 0.5)) ** 2 + ((y - cy) / (ry + 0.5)) ** 2
+                if d <= 1.0:
+                    edge = d > 0.6
+                    put(x, y, rim if edge else (face if top else shade(face, 0.85)))
+        # Thickness below the disc.
+        for x in range(cx - rx, cx + rx + 1):
+            put(x, cy + ry + 1, dark)
+
+    # Bottom coins first, offset.
+    disc(9, 11, 5, 2, False)
+    disc(7, 9, 5, 2, False)
+    disc(8, 6, 5, 3, True)
+    # Crown stamp on the top coin.
+    for (x, y) in [(6, 5), (8, 4), (10, 5), (6, 6), (7, 6), (8, 6), (9, 6), (10, 6)]:
+        put(x, y, rim)
+    # Shine.
+    put(5, 5, shine)
+    put(6, 4, shine)
+    # Outline pixels on the far left/right of the stack.
+    return img
+
+
 def main():
     out = ASSETS / "textures" / "item"
     out.mkdir(parents=True, exist_ok=True)
@@ -144,7 +186,10 @@ def main():
         name = f"tome_{school}"
         tome(cover, emblem, glyph).save(out / f"{name}.png")
         item_files(name)
-    print(f"wrote {len(SCHOOLS)} tomes to {out}")
+    for name, colours in COINS.items():
+        coin(*colours).save(out / f"{name}.png")
+        item_files(name)
+    print(f"wrote {len(SCHOOLS)} tomes and {len(COINS)} coins to {out}")
 
 
 if __name__ == "__main__":

@@ -5,7 +5,9 @@
 //! Lines are composed from small phrase tables (trait × profession × time of day), and rumours
 //! point at real places in the world plan.
 use super::{Npc, Profession, Trait};
+use crate::rpg::quest::{Objective, Quest, QuestLog, generate, pools};
 use crate::rpg::util::codec::{Codec, DecodeError, DecodeResult, Reader, Writer};
+use crate::rpg::world::index::PlanIndex;
 use crate::rpg::util::hash::combine;
 use crate::rpg::util::rng::Rng;
 use crate::rpg::world::build::buildings::Function;
@@ -21,11 +23,20 @@ pub enum Choice {
     Work,
     Trade,
     Farewell,
+    /// Back to the first page.
+    Back,
+    /// Hear about today's offer `i`.
+    Offer(u8),
+    /// Take offer `i` on.
+    Accept(u8),
+    /// Hand in the quest at index `i` of the player's log.
+    TurnIn(u8),
 }
 
 impl Choice {
-    const ALL: [Choice; 5] = [Choice::Talk, Choice::Directions, Choice::Work, Choice::Trade, Choice::Farewell];
+    const PLAIN: [Choice; 6] = [Choice::Talk, Choice::Directions, Choice::Work, Choice::Trade, Choice::Farewell, Choice::Back];
 
+    /// The usual words for a choice (quest choices are labelled by the page).
     pub const fn label(self) -> &'static str {
         match self {
             Choice::Talk => "Any news?",
@@ -33,17 +44,50 @@ impl Choice {
             Choice::Work => "Need a hand with anything?",
             Choice::Trade => "Let's trade.",
             Choice::Farewell => "Farewell.",
+            Choice::Back => "Let's talk about something else.",
+            Choice::Offer(_) => "Tell me more.",
+            Choice::Accept(_) => "I'll do it.",
+            Choice::TurnIn(_) => "About that task...",
         }
     }
 
-    pub fn tag(self) -> u8 {
-        Self::ALL.iter().position(|c| *c == self).unwrap_or(0) as u8
+    /// The wire form: kind in the high byte, argument in the low.
+    pub fn tag(self) -> u16 {
+        match self {
+            Choice::Offer(i) => 0x100 | i as u16,
+            Choice::Accept(i) => 0x200 | i as u16,
+            Choice::TurnIn(i) => 0x300 | i as u16,
+            c => Self::PLAIN.iter().position(|p| *p == c).unwrap_or(0) as u16,
+        }
     }
 
-    pub fn from_tag(t: u8) -> Option<Self> {
-        Self::ALL.get(t as usize).copied()
+    pub fn from_tag(t: u16) -> Option<Self> {
+        let arg = (t & 0xFF) as u8;
+        match t >> 8 {
+            0 => Self::PLAIN.get(arg as usize).copied(),
+            1 => Some(Choice::Offer(arg)),
+            2 => Some(Choice::Accept(arg)),
+            3 => Some(Choice::TurnIn(arg)),
+            _ => None,
+        }
     }
 }
+
+/// An answer on a page: the choice and the words shown for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Answer {
+    pub choice: Choice,
+    pub label: String,
+}
+
+impl Answer {
+    fn plain(choice: Choice) -> Self {
+        Answer { choice, label: choice.label().into() }
+    }
+}
+
+/// The most answers a page offers.
+pub const MAX_ANSWERS: usize = 8;
 
 /// One page of a conversation.
 #[derive(Clone, Debug, PartialEq)]
@@ -53,7 +97,7 @@ pub struct DialogueView {
     pub name: String,
     pub title: String,
     pub text: String,
-    pub choices: Vec<Choice>,
+    pub choices: Vec<Answer>,
 }
 
 impl Codec for DialogueView {
@@ -64,19 +108,39 @@ impl Codec for DialogueView {
         w.str(&self.text);
         w.varint(self.choices.len() as u64);
         for c in &self.choices {
-            w.u8(c.tag());
+            w.varint(c.choice.tag() as u64);
+            w.str(&c.label);
         }
     }
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         let entity = r.varint()? as u32;
         let (name, title, text) = (r.str()?, r.str()?, r.str()?);
-        let n = r.varint()?.min(8);
+        let n = r.varint()?.min(MAX_ANSWERS as u64);
         let mut choices = Vec::new();
         for _ in 0..n {
-            choices.push(Choice::from_tag(r.u8()?).ok_or(DecodeError::Invalid("dialogue choice"))?);
+            let choice = Choice::from_tag(r.varint()? as u16).ok_or(DecodeError::Invalid("dialogue choice"))?;
+            choices.push(Answer { choice, label: r.str()? });
         }
         Ok(DialogueView { entity, name, title, text, choices })
     }
+}
+
+/// Something the adapter must do along with showing a page.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Effect {
+    /// Add this quest to the player's log.
+    Accept(Quest),
+    /// Finish the quest at this index of the log and pay its reward (taking gathered items).
+    Complete(usize),
+    /// Open this NPC's shop instead of a page.
+    OpenShop,
+}
+
+/// What an answer leads to: the next page (None ends the talk) and anything to apply.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply {
+    pub view: Option<DialogueView>,
+    pub effect: Option<Effect>,
 }
 
 /// What a conversation knows about the world and the moment.
@@ -88,6 +152,17 @@ pub struct Scene<'a> {
     pub player: &'a str,
     /// The NPC's entity id.
     pub entity: u32,
+    pub index: &'a PlanIndex,
+    /// The player's quests.
+    pub quests: &'a QuestLog,
+    /// How many of an item the player carries.
+    pub have: &'a dyn Fn(&str) -> u32,
+}
+
+impl Scene<'_> {
+    fn day(&self) -> u64 {
+        self.day_time / 24000
+    }
 }
 
 fn time_word(day_time: u64) -> &'static str {
@@ -109,7 +184,7 @@ pub fn compass(from: [i32; 2], to: [i32; 2]) -> &'static str {
 }
 
 /// Rounds a distance to something a person would say.
-fn about(d: f64) -> String {
+pub fn about(d: f64) -> String {
     let step = if d < 300.0 { 50.0 } else { 100.0 };
     format!("{}", ((d / step).round().max(1.0) * step) as i32)
 }
@@ -161,38 +236,139 @@ pub fn open(npc: &Npc, scene: &Scene<'_>) -> DialogueView {
     view(npc, scene, text)
 }
 
+/// A page with the usual answers: quests to hand in here, then talk, work, trade, farewell.
 fn view(npc: &Npc, scene: &Scene<'_>, text: String) -> DialogueView {
-    let mut choices = vec![Choice::Talk, Choice::Directions, Choice::Work];
+    let mut choices: Vec<Answer> = turn_in_answers(npc, scene);
+    choices.extend([Answer::plain(Choice::Talk), Answer::plain(Choice::Directions), Answer::plain(Choice::Work)]);
     if npc.profession.trades() {
-        choices.push(Choice::Trade);
+        choices.push(Answer::plain(Choice::Trade));
     }
-    choices.push(Choice::Farewell);
-    DialogueView {
-        entity: scene.entity,
-        name: npc.full_name(),
-        title: npc.profession.title(&scene.settlement.name),
-        text,
-        choices,
-    }
+    choices.push(Answer::plain(Choice::Farewell));
+    choices.truncate(MAX_ANSWERS);
+    page(npc, scene, text, choices)
 }
 
-/// The answer to a choice; `None` ends the conversation.
-pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Option<DialogueView> {
+fn page(npc: &Npc, scene: &Scene<'_>, text: String, choices: Vec<Answer>) -> DialogueView {
+    DialogueView { entity: scene.entity, name: npc.full_name(), title: npc.profession.title(&scene.settlement.name), text, choices }
+}
+
+fn turn_in_answers(npc: &Npc, scene: &Scene<'_>) -> Vec<Answer> {
+    scene
+        .quests
+        .turn_ins(npc.id)
+        .into_iter()
+        .take(3)
+        .map(|i| {
+            let q = &scene.quests.active[i].quest;
+            let label = match q.objective {
+                Objective::Deliver { .. } => format!("[Deliver] A letter from {}", q.giver_name),
+                _ => format!("[Quest] {}", q.title),
+            };
+            Answer { choice: Choice::TurnIn(i as u8), label }
+        })
+        .collect()
+}
+
+fn plain(view: Option<DialogueView>) -> Reply {
+    Reply { view, effect: None }
+}
+
+/// The answer to a choice.
+pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
     let mut rng = Rng::new(combine(npc.seed ^ choice.tag() as u64, scene.day_time / 600));
     let text = match choice {
-        Choice::Farewell => return None,
+        Choice::Farewell => return plain(None),
+        Choice::Back => return plain(Some(open(npc, scene))),
         Choice::Talk => rumour(npc, scene, &mut rng),
         Choice::Directions => directions(scene),
-        Choice::Work => {
-            if npc.has(Trait::Gruff) {
-                "Work? Not for the likes of you. Not yet, anyway.".into()
-            } else {
-                "Nothing right now. Ask me again another day.".into()
-            }
-        }
-        Choice::Trade => "My stock's not in yet. Come back soon.".into(),
+        Choice::Work => return plain(Some(work(npc, scene))),
+        Choice::Offer(i) => return plain(offer(npc, scene, i as usize)),
+        Choice::Accept(i) => return accept(npc, scene, i as usize),
+        Choice::TurnIn(i) => return turn_in(npc, scene, i as usize, &mut rng),
+        Choice::Trade if npc.profession.trades() => return Reply { view: None, effect: Some(Effect::OpenShop) },
+        Choice::Trade => "I've nothing to sell, friend.".into(),
     };
-    Some(view(npc, scene, text))
+    plain(Some(view(npc, scene, text)))
+}
+
+/// "Need a hand?": today's offers not yet taken, and quests to hand in.
+fn work(npc: &Npc, scene: &Scene<'_>) -> DialogueView {
+    let offers = generate::offers(scene.plan, scene.index, npc, scene.day());
+    let mut choices = turn_in_answers(npc, scene);
+    for (i, q) in offers.iter().enumerate() {
+        if !scene.quests.taken(q.id) {
+            choices.push(Answer { choice: Choice::Offer(i as u8), label: format!("[New] {}", q.title) });
+        }
+    }
+    let text = if choices.is_empty() {
+        if offers.is_empty() {
+            if npc.has(Trait::Gruff) { "Work? Not for the likes of you. Not today.".into() } else { "Nothing today, friend. Ask me again tomorrow.".into() }
+        } else {
+            "You've done all I asked today. Come back tomorrow.".into()
+        }
+    } else if npc.has(Trait::Gruff) {
+        "Maybe. Depends if you're any use.".into()
+    } else {
+        "As it happens, yes. Have a look.".into()
+    };
+    choices.push(Answer::plain(Choice::Back));
+    choices.truncate(MAX_ANSWERS);
+    page(npc, scene, text, choices)
+}
+
+fn offer(npc: &Npc, scene: &Scene<'_>, i: usize) -> Option<DialogueView> {
+    let q = generate::offers(scene.plan, scene.index, npc, scene.day()).into_iter().nth(i)?;
+    if scene.quests.taken(q.id) {
+        return Some(work(npc, scene));
+    }
+    let mut text = format!("{}\nReward: {}.", q.text, q.reward.describe());
+    let mut choices = Vec::new();
+    if scene.quests.full() {
+        text.push_str(" (Your journal is full.)");
+    } else {
+        choices.push(Answer { choice: Choice::Accept(i as u8), label: "I'll do it.".into() });
+    }
+    choices.push(Answer { choice: Choice::Work, label: "Maybe later.".into() });
+    Some(page(npc, scene, text, choices))
+}
+
+fn accept(npc: &Npc, scene: &Scene<'_>, i: usize) -> Reply {
+    let Some(q) = generate::offers(scene.plan, scene.index, npc, scene.day()).into_iter().nth(i) else {
+        return plain(Some(work(npc, scene)));
+    };
+    if scene.quests.taken(q.id) || scene.quests.full() {
+        return plain(Some(work(npc, scene)));
+    }
+    let text = match q.objective {
+        Objective::Deliver { .. } => "Here's the letter. Mind you don't lose it.".to_string(),
+        _ if npc.has(Trait::Gruff) => "Get on with it, then.".into(),
+        _ if npc.has(Trait::Nervous) => "Oh, thank you! Please be careful.".into(),
+        _ => "Good. Come back to me when it's done.".into(),
+    };
+    let mut log = scene.quests.clone();
+    log.accept(q.clone());
+    let after = Scene { quests: &log, ..*scene };
+    Reply { view: Some(view(npc, &after, format!("{text}\n(Press J to open your journal.)"))), effect: Some(Effect::Accept(q)) }
+}
+
+fn turn_in(npc: &Npc, scene: &Scene<'_>, i: usize, rng: &mut Rng) -> Reply {
+    let Some(a) = scene.quests.active.get(i).filter(|a| a.quest.turned_in_to(npc.id)) else {
+        return plain(Some(open(npc, scene)));
+    };
+    if !a.done(scene.have) {
+        let text = format!("Not done yet, I see. {}.", a.status(scene.have));
+        return plain(Some(view(npc, scene, text)));
+    }
+    let thanks = rng.pick(pools::thanks(npc.traits[0])).copied().unwrap_or("Thank you.");
+    let text = match a.quest.objective {
+        Objective::Deliver { .. } => format!("A letter? From {}! {thanks}", a.quest.giver_name),
+        _ => thanks.to_string(),
+    };
+    let text = format!("{text}\nReward: {}.", a.quest.reward.describe());
+    let mut log = scene.quests.clone();
+    log.complete(i);
+    let after = Scene { quests: &log, ..*scene };
+    Reply { view: Some(view(npc, &after, text)), effect: Some(Effect::Complete(i)) }
 }
 
 /// A rumour about a real place near the settlement.
@@ -302,24 +478,79 @@ mod tests {
     }
 
     #[test]
+    fn choice_tags_roundtrip() {
+        for c in [Choice::Talk, Choice::Back, Choice::Farewell, Choice::Offer(3), Choice::Accept(0), Choice::TurnIn(5)] {
+            assert_eq!(Choice::from_tag(c.tag()), Some(c));
+        }
+        assert_eq!(Choice::from_tag(0x900), None);
+    }
+
+    #[test]
     fn conversations_read_well_and_roundtrip() {
         let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
         let index = PlanIndex::build(&plan);
+        let log = QuestLog::default();
+        let have = |_: &str| 0;
         for s in plan.settlements.iter().take(6) {
             let layout = index.layout(s.id).unwrap();
             for id in residents(&plan, layout).into_iter().take(8) {
                 let n = npc(&plan, layout, id).unwrap();
-                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77 };
+                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have };
                 let first = open(&n, &scene);
                 assert!(!first.text.is_empty() && !first.text.contains('{'), "{}", first.text);
-                assert_eq!(first.choices.last(), Some(&Choice::Farewell));
+                assert_eq!(first.choices.last().map(|a| a.choice), Some(Choice::Farewell));
                 assert_eq!(DialogueView::from_bytes(&first.to_bytes()).unwrap(), first);
                 for c in [Choice::Talk, Choice::Directions, Choice::Work] {
-                    let page = answer(&n, &scene, c).unwrap();
+                    let page = answer(&n, &scene, c).view.unwrap();
                     assert!(!page.text.is_empty() && !page.text.contains('{'), "{c:?}: {}", page.text);
                 }
-                assert!(answer(&n, &scene, Choice::Farewell).is_none());
+                assert!(answer(&n, &scene, Choice::Farewell).view.is_none());
             }
         }
+    }
+
+    #[test]
+    fn quests_are_offered_taken_and_handed_in() {
+        let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        let s = &plan.settlements[0];
+        let layout = index.layout(s.id).unwrap();
+        let log = QuestLog::default();
+        let have = |_: &str| 999;
+        // Someone with work on some day.
+        let (n, day_time) = residents(&plan, layout)
+            .into_iter()
+            .map(|id| npc(&plan, layout, id).unwrap())
+            .find_map(|n| (0..5u64).map(|d| d * 24000 + 3000).find(|t| !generate::offers(&plan, &index, &n, t / 24000).is_empty()).map(|t| (n, t)))
+            .unwrap();
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have };
+        let work = answer(&n, &scene, Choice::Work).view.unwrap();
+        let first = work.choices.iter().find(|a| matches!(a.choice, Choice::Offer(_))).unwrap().choice;
+        let Choice::Offer(i) = first else { unreachable!() };
+        let page = answer(&n, &scene, first).view.unwrap();
+        assert!(page.text.contains("Reward:"), "{}", page.text);
+        let Reply { effect: Some(Effect::Accept(q)), .. } = answer(&n, &scene, Choice::Accept(i)) else { panic!("no accept") };
+        let mut taken = log.clone();
+        assert!(taken.accept(q.clone()));
+        let scene = Scene { quests: &taken, ..scene };
+        // Taken offers aren't offered again.
+        let work = answer(&n, &scene, Choice::Work).view.unwrap();
+        assert!(!work.choices.iter().any(|a| a.choice == Choice::Offer(i)));
+        // Finish it (everything is carried; counters full) and hand it in where it goes.
+        let mut done = taken.clone();
+        done.active[0].progress = q.objective.goal();
+        let scene = Scene { quests: &done, ..scene };
+        let target = match &q.objective {
+            Objective::Deliver { to, .. } => {
+                let l = index.layout(to.settlement).unwrap();
+                npc(&plan, l, *to).unwrap()
+            }
+            _ => n.clone(),
+        };
+        let greet = open(&target, &scene);
+        assert!(greet.choices.iter().any(|a| a.choice == Choice::TurnIn(0)), "{:?}", greet.choices);
+        let r = answer(&target, &scene, Choice::TurnIn(0));
+        assert_eq!(r.effect, Some(Effect::Complete(0)));
+        assert!(!r.view.unwrap().choices.iter().any(|a| matches!(a.choice, Choice::TurnIn(_))));
     }
 }

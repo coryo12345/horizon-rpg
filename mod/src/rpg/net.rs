@@ -7,7 +7,7 @@ use crate::rpg::util::codec::{Codec, DecodeError, DecodeResult, Reader, Writer};
 
 /// Bumped when a message's meaning changes incompatibly. Part of the channel's version, so
 /// mismatched clients are refused at join with a clear reason.
-pub const PROTOCOL: &str = "1";
+pub const PROTOCOL: &str = "2";
 
 /// Client → server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,7 +19,15 @@ pub enum Request {
     /// Put an action in the first empty slot, or take it off the bar if it's there.
     ToggleAction { action: String },
     /// Answer an NPC's dialogue (`choice` is a [`crate::rpg::npc::dialogue::Choice`] tag).
-    Dialogue { entity: u32, choice: u8 },
+    Dialogue { entity: u32, choice: u16 },
+    /// Give up the quest at this index of the log.
+    AbandonQuest { index: u8 },
+    /// Show this quest on the HUD tracker.
+    PinQuest { index: u8 },
+    /// Buy line `line` of a trader's stock.
+    Buy { entity: u32, line: u8 },
+    /// Sell one (or all) of an item to a trader.
+    Sell { entity: u32, item: String, all: bool },
 }
 
 mod tag {
@@ -27,6 +35,10 @@ mod tag {
     pub const SET_SLOT: u8 = 2;
     pub const TOGGLE_ACTION: u8 = 3;
     pub const DIALOGUE: u8 = 4;
+    pub const ABANDON_QUEST: u8 = 5;
+    pub const PIN_QUEST: u8 = 6;
+    pub const BUY: u8 = 7;
+    pub const SELL: u8 = 8;
 }
 
 impl Codec for Request {
@@ -48,7 +60,26 @@ impl Codec for Request {
             Request::Dialogue { entity, choice } => {
                 w.u8(tag::DIALOGUE);
                 w.varint(*entity as u64);
-                w.u8(*choice);
+                w.varint(*choice as u64);
+            }
+            Request::AbandonQuest { index } => {
+                w.u8(tag::ABANDON_QUEST);
+                w.u8(*index);
+            }
+            Request::PinQuest { index } => {
+                w.u8(tag::PIN_QUEST);
+                w.u8(*index);
+            }
+            Request::Buy { entity, line } => {
+                w.u8(tag::BUY);
+                w.varint(*entity as u64);
+                w.u8(*line);
+            }
+            Request::Sell { entity, item, all } => {
+                w.u8(tag::SELL);
+                w.varint(*entity as u64);
+                w.str(item);
+                w.bool(*all);
             }
         }
     }
@@ -62,7 +93,11 @@ impl Codec for Request {
             tag::USE_SLOT => Ok(Request::UseSlot { slot: slot(r)? }),
             tag::SET_SLOT => Ok(Request::SetSlot { slot: slot(r)?, action: Option::<String>::decode(r)? }),
             tag::TOGGLE_ACTION => Ok(Request::ToggleAction { action: r.str()? }),
-            tag::DIALOGUE => Ok(Request::Dialogue { entity: r.varint()? as u32, choice: r.u8()? }),
+            tag::DIALOGUE => Ok(Request::Dialogue { entity: r.varint()? as u32, choice: r.varint()? as u16 }),
+            tag::ABANDON_QUEST => Ok(Request::AbandonQuest { index: r.u8()? }),
+            tag::PIN_QUEST => Ok(Request::PinQuest { index: r.u8()? }),
+            tag::BUY => Ok(Request::Buy { entity: r.varint()? as u32, line: r.u8()? }),
+            tag::SELL => Ok(Request::Sell { entity: r.varint()? as u32, item: r.str()?, all: r.bool()? }),
             _ => Err(DecodeError::Invalid("request tag")),
         }
     }
@@ -79,7 +114,11 @@ mod tests {
             Request::SetSlot { slot: 0, action: Some("leap".into()) },
             Request::SetSlot { slot: 1, action: None },
             Request::ToggleAction { action: "dash".into() },
-            Request::Dialogue { entity: 1234, choice: 2 },
+            Request::Dialogue { entity: 1234, choice: 0x302 },
+            Request::AbandonQuest { index: 2 },
+            Request::PinQuest { index: 0 },
+            Request::Buy { entity: 9, line: 3 },
+            Request::Sell { entity: 9, item: "minecraft:wheat".into(), all: true },
         ] {
             assert_eq!(Request::from_bytes(&req.to_bytes()).unwrap(), req);
         }

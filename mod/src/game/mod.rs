@@ -9,6 +9,8 @@ pub mod attachments;
 pub mod client;
 pub mod commands;
 pub mod players;
+pub mod quests;
+pub mod shops;
 pub mod registry;
 pub mod session;
 pub mod skills;

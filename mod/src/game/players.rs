@@ -86,6 +86,7 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
 
     skills::resolve_combat(host);
     regenerate_mana();
+    super::quests::on_tick(host);
 
     let mut work = Vec::new();
     let mut mana_work = Vec::new();
@@ -137,8 +138,15 @@ fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profi
         Notice::Callout(text) => Some(*text),
         _ => None,
     });
+    let quest = notices.iter().rev().find_map(|n| match n {
+        Notice::Quest(a) if !a.complete() => Some(a.clone()),
+        _ => None,
+    });
     if let Some(refused) = refused {
         let _ = player.action_bar(host, text::colored(refused, text::RED));
+    } else if let Some(a) = quest {
+        let bar = text::line([text::colored(format!("{} ", a.title), GOLD), text::colored(format!("{}/{}", a.progress, a.goal), WHITE)]);
+        let _ = player.action_bar(host, bar);
     } else if let Some(callout) = callout {
         let _ = player.action_bar(host, text::bold(callout, GOLD));
     } else if profile.settings.xp_popups
@@ -152,6 +160,17 @@ fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profi
         let _ = player.action_bar(host, bar);
     }
     for n in notices {
+        if let Notice::Quest(a) = n
+            && a.complete()
+        {
+            let line = text::line([
+                text::bold("Objective complete: ", GOLD),
+                text::bold(format!("{}. ", a.title), WHITE),
+                text::colored(format!("{}.", a.next), GREY),
+            ]);
+            let _ = player.tell(host, line);
+            let _ = player.play_sound(host, "minecraft:entity.experience_orb.pickup", SoundSource::Players, 0.7, 0.8);
+        }
         if let Notice::AbilityUnlocked { ability, slot } = n {
             let where_ = match slot {
                 Some(i) => format!(" It's on your ability bar, slot {}.", i + 1),

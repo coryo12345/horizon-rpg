@@ -5,9 +5,9 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 7: Placement** works in game: roads, roadside places, and settlements with streets
-and composed buildings. Phase 8 (NPCs) first cut works in game. Next: NPC polish (skins, travellers), then
-Phase 9 (quests).
+Phases 1–10 work in game: skills, abilities, magic, the generated realm, NPCs, quests and
+trading. Next: Phase 11 (adventure content: dungeons, bosses, affixed gear), then NPC polish
+(skins, travellers) and Phase 12.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -156,8 +156,33 @@ Phase 9 (quests).
       homes, walk their routines, the innkeeper opened the tavern door, went behind the bar
       and the door closed; conversation opens on right-click, "Any news?" gave a rumour about
       a real merchant camp (right distance and direction), Farewell closes the screen.
-- [ ] NPC polish: procedurally composed skins (player-model renderer), NPCs stop and face you
-      while talking, travellers on roads (merchants, patrols, pilgrims), guards at gates.
+- [x] NPCs stop and face you while you talk (a `Listen` goal holds them while the
+      conversation lasts; it lapses after 30 s of silence or 8 blocks of distance; closing the
+      screen says farewell). **Verified in game.**
+- [ ] NPC polish: procedurally composed skins (player-model renderer), travellers on roads
+      (merchants, patrols, pilgrims), guards at gates.
+- [x] **Phase 9 quests.** Core `rpg/quest`: `Quest` = giver + `Objective` (Gather, Hunt — optionally
+      near a place, Clear a bandit camp, Deliver a letter to a resident of another settlement,
+      Explore a POI, Practice a skill) + `Reward` (coins priced from the objective's worth ×
+      settlement wealth × giver traits, skill XP, vanilla XP, sometimes an item or a spell tome)
+      + text from trait openers × profession bodies (`quest/pools.rs`, all data tables). Each
+      NPC's offers are seeded by (npc, day), so they refresh daily and every player sees the
+      same ones. `QuestLog` in the profile (max 6 active, recently finished remembered, pinned
+      quest) advances from kills (`living_death` source), skill XP (`grant_xp`) and positions
+      (once a second). Dialogue: "Need a hand?" lists offers, an offer shows its reward, accept,
+      and turn-in choices appear at the giver (or the letter's recipient); gathered items are
+      taken on turn-in. Journal page (`J`) with Track/Abandon, HUD tracker (title, next step,
+      distance and direction). Preview: core-tests example `quests`. **Verified in game:**
+      accept a gather quest, hand in (items taken, coins paid), journal, tracker with live
+      gather count. Kill/explore/deliver progress is unit-tested, not yet played.
+- [x] **Phase 10 economy.** Coins `rpg:copper_coin`/`silver_coin`/`gold_coin` (10:1, generated
+      textures); core `rpg/economy`: item value table (~100 vanilla items, goods kinds),
+      regional price factors by kingdom temperament, change-making (`pay`), shops
+      (`economy/shop.rs`: stock by profession, refreshed daily, buy-back at 40%). Traders
+      (blacksmith, innkeeper, merchant, stallkeeper) open a shop screen from "Let's trade":
+      click to buy, click to sell one, right-click to sell all; the server validates and moves
+      items and coins. **Verified in game:** sold 10 iron ingots, bought a bucket with change.
+      `/rpg npcs` lists nearby residents with entity ids and professions.
 - Known: vegetation runs after structures, so trees grow on streets and beside buildings.
   Buildings sit at their centre's height (beardifier smooths the rest); doors can be a
   block or two off the street on slopes. Mod `eprintln!` (unknown block-state warnings)
@@ -172,9 +197,9 @@ Phase 9 (quests).
 5. Magic ✅ (gear pending)
 6. World plan ✅ (core)
 7. Placement ✅
-8. NPCs (first cut ✅)
-9. Quests
-10. Economy
+8. NPCs ✅ (skins, travellers pending)
+9. Quests ✅
+10. Economy ✅
 11. Adventure content
 12. Polish
 

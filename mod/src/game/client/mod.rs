@@ -3,8 +3,10 @@ pub mod character;
 pub mod dialogue;
 pub mod draw;
 pub mod hud;
+pub mod journal;
 pub mod keys;
 pub mod screen;
+pub mod shop;
 pub mod spellbook;
 pub mod state;
 

@@ -49,6 +49,8 @@ struct Keys {
     ability_icons: Vec<ItemKey>,
     spell_icons: Vec<ItemKey>,
     tomes: Vec<ItemKey>,
+    /// Items the mod names by id at run time (trade goods, coins), for drawing their icons.
+    items: HashMap<String, ItemKey>,
     effects: Effects,
     particles: Particles,
 }
@@ -99,7 +101,12 @@ pub fn register(r: &mut dyn Registrar) {
     };
     let spell_icons = Spell::ALL.iter().map(|s| r.item_key(s.icon_item())).collect();
     let tomes = School::ALL.iter().map(|s| r.item_key(&s.tome_item())).collect();
-    let _ = KEYS.set(Keys { weapons, skill_icons, ability_icons, spell_icons, tomes, effects, particles });
+    let mut items = HashMap::new();
+    let ids = crate::rpg::economy::ITEMS.iter().map(|i| i.id).chain(crate::rpg::economy::COINS.iter().map(|(id, _)| *id));
+    for id in ids.chain(["minecraft:paper", "minecraft:writable_book", "minecraft:compass"]) {
+        items.insert(id.to_string(), r.item_key(id));
+    }
+    let _ = KEYS.set(Keys { weapons, skill_icons, ability_icons, spell_icons, tomes, items, effects, particles });
 }
 
 /// The combat skill an item trains, if it's a known weapon.
@@ -150,4 +157,9 @@ pub fn tome(school: School) -> Option<ItemKey> {
 pub fn tome_school(item: ItemKey) -> Option<School> {
     let i = KEYS.get()?.tomes.iter().position(|k| *k == item)?;
     School::ALL.get(i).copied()
+}
+
+/// The key of an item the mod knows by id (trade goods and coins).
+pub fn item(id: &str) -> Option<ItemKey> {
+    KEYS.get()?.items.get(id).copied()
 }

@@ -8,9 +8,12 @@
 use super::attachments::{NPC, POPULATION, Population, StoredNpc};
 use super::log::rpg_warn;
 use super::net;
+use super::quests;
+use super::session;
+use super::shops;
 use super::text;
 use super::worldgen::{Realm, realm_for};
-use crate::rpg::npc::dialogue::{self, Choice, DialogueView, Scene};
+use crate::rpg::npc::dialogue::{self, Choice, Effect, Reply, Scene};
 use crate::rpg::npc::{self as core, NpcId, schedule};
 use crate::rpg::world::plan::dist;
 use mod_api::{
@@ -35,7 +38,13 @@ const TALK_REACH: f64 = 8.0;
 struct Brain {
     id: NpcId,
     target: Option<([f64; 3], f64)>,
+    /// Someone they're talking to: the player's entity, eye position, and the director tick
+    /// the conversation lapses at if nothing more is said.
+    listener: Option<(u32, [f64; 3], u64)>,
 }
+
+/// A conversation holds an NPC this many director ticks (20 game ticks each) after the last word.
+const TALK_HOLD: u64 = 30;
 
 #[derive(Default)]
 struct World {
@@ -79,6 +88,7 @@ struct NpcPart;
 
 impl EntityPart for NpcPart {
     fn register_goals(&self, goals: &mut GoalRegistrar<'_>) {
+        goals.add_goal(1, Listen);
         goals.add_goal(3, Routine { wait: 0 });
     }
 }
@@ -86,6 +96,32 @@ impl EntityPart for NpcPart {
 /// Walks toward the brain's target in steps the pathfinder can manage.
 struct Routine {
     wait: u32,
+}
+
+/// Stands still and faces whoever they're talking to.
+struct Listen;
+
+fn listener(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
+    let me = cx.mob().entity();
+    let guard = WORLD.lock().ok()?;
+    guard.as_ref()?.brains.get(&me.id())?.listener.map(|(_, eye, _)| eye)
+}
+
+impl Goal for Listen {
+    fn flags(&self) -> GoalFlags {
+        GoalFlags::MOVE.union(GoalFlags::LOOK)
+    }
+    fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
+        listener(cx).is_some()
+    }
+    fn start(&mut self, cx: &mut GoalContext<'_>) {
+        cx.stop_navigation();
+    }
+    fn tick(&mut self, cx: &mut GoalContext<'_>) {
+        if let Some(eye) = listener(cx) {
+            cx.look_at(eye);
+        }
+    }
 }
 
 fn next_step(cx: &GoalContext<'_>) -> Option<[f64; 3]> {
@@ -161,9 +197,9 @@ pub fn on_interact(host: &mut dyn ServerHost, event: &EntityInteractSpecificEven
     }
     let Some(player) = host.players().acting_player() else { return Flow::Cancel };
     let entity = event.entity as u32;
-    match page(host, player, entity, None) {
-        Some(view) => net::send_dialogue(host, player, Some(&view)),
-        None => {
+    match reply(host, player, entity, None) {
+        Some(Reply { view: Some(view), .. }) => net::send_dialogue(host, player, Some(&view)),
+        _ => {
             let _ = player.tell(host, text::colored("They don't seem to want to talk.", 0xA8A8A8));
         }
     }
@@ -171,14 +207,48 @@ pub fn on_interact(host: &mut dyn ServerHost, event: &EntityInteractSpecificEven
 }
 
 /// The player answered.
-pub fn on_dialogue(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: u8) {
+pub fn on_dialogue(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: u16) {
     let Some(choice) = Choice::from_tag(choice) else { return };
-    let view = page(host, player, entity, Some(choice));
-    net::send_dialogue(host, player, view.as_ref());
+    let Some(mut r) = reply(host, player, entity, Some(choice)) else {
+        net::send_dialogue(host, player, None);
+        return;
+    };
+    match r.effect.take() {
+        Some(Effect::Accept(q)) => quests::accept(host, player, q),
+        Some(Effect::Complete(i)) => {
+            if !quests::complete(host, player, i) {
+                // Something changed since the page was made (items dropped): ask again.
+                r = reply(host, player, entity, None).unwrap_or(Reply { view: None, effect: None });
+            }
+        }
+        Some(Effect::OpenShop) => {
+            release(entity, false);
+            shops::open(host, player, entity);
+            return;
+        }
+        None => {}
+    }
+    if r.view.is_none() {
+        release(entity, true);
+    }
+    net::send_dialogue(host, player, r.view.as_ref());
 }
 
-/// A conversation page: the greeting (`choice` None) or an answer. None ends it.
-fn page(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Option<Choice>) -> Option<DialogueView> {
+/// Ends a conversation hold (`now`), or keeps the NPC facing the player while they browse.
+fn release(entity: u32, now: bool) {
+    with(|w| {
+        if let Some(b) = w.brains.get_mut(&entity) {
+            if now {
+                b.listener = None;
+            } else if let Some(l) = b.listener.as_mut() {
+                l.2 += TALK_HOLD;
+            }
+        }
+    });
+}
+
+/// The resident an entity is, if `player` is close enough to deal with them.
+pub fn resident_near(host: &mut dyn ServerHost, player: PlayerRef, entity: u32) -> Option<(Arc<Realm>, NpcId, u64)> {
     let id = with(|w| w.brains.get(&entity).map(|b| b.id))?;
     let level = player.level(host)?;
     let realm = realm_for(level.seed(host)?)?;
@@ -187,16 +257,33 @@ fn page(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Optio
     if ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() > TALK_REACH {
         return None;
     }
+    let day_time = level.day_time(host).unwrap_or(0).max(0) as u64;
+    let eye = [b[0], b[1] + 1.62, b[2]];
+    let until = TICKS.load(Ordering::Relaxed) / 20 + TALK_HOLD;
+    let me = player.entity().id();
+    with(|w| {
+        if let Some(brain) = w.brains.get_mut(&entity) {
+            brain.listener = Some((me, eye, until));
+        }
+    });
+    Some((realm, id, day_time))
+}
+
+/// A conversation step: the greeting (`choice` None) or an answer. None if they can't talk.
+fn reply(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Option<Choice>) -> Option<Reply> {
+    let (realm, id, day_time) = resident_near(host, player, entity)?;
     let layout = realm.index.layout(id.settlement)?;
     let settlement = realm.plan.settlement(id.settlement)?;
     let npc = core::npc(&realm.plan, layout, id)?;
     let name = player.name(host).unwrap_or_else(|| "traveller".into());
-    let day_time = level.day_time(host).unwrap_or(0).max(0) as u64;
-    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity };
-    match choice {
-        None => Some(dialogue::open(&npc, &scene)),
+    let carried = quests::counts(host, player);
+    let have = |item: &str| carried.get(item).copied().unwrap_or(0);
+    let log = session::lock().players.get(&player.uuid()).map(|s| s.profile.quests.clone()).unwrap_or_default();
+    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have };
+    Some(match choice {
+        None => Reply { view: Some(dialogue::open(&npc, &scene)), effect: None },
         Some(c) => dialogue::answer(&npc, &scene, c),
-    }
+    })
 }
 
 // ---- the director ----
@@ -227,6 +314,7 @@ pub fn on_level_tick(host: &mut dyn ServerHost, level: LevelRef) {
     if tick % 100 == 0 {
         refresh_targets(host, &realm, day_time);
     }
+    follow_listeners(host, tick / 20);
     work_doors(host, level, &realm);
     if tick % 40 == 0 {
         move_in(host, level, &realm, day_time);
@@ -261,7 +349,7 @@ fn identify_joined(host: &mut dyn ServerHost) {
             Ok(Some(StoredNpc(Some(id)))) => {
                 let_through_doors(host, entity);
                 with(|w| {
-                    w.brains.entry(entity).or_insert(Brain { id, target: None });
+                    w.brains.entry(entity).or_insert(Brain { id, target: None, listener: None });
                 })
             }
             // A bare `rpg:npc` (from /summon): it stays a nameless wanderer.
@@ -290,6 +378,29 @@ fn bury_dead(host: &mut dyn ServerHost, day_time: u64) {
         }
     });
     save_population(host);
+}
+
+/// Keeps talking NPCs facing their listener, and lets them go when the listener walks off or
+/// falls silent.
+fn follow_listeners(host: &mut dyn ServerHost, now: u64) {
+    let talking: Vec<(u32, u32, u64)> =
+        with(|w| w.brains.iter().filter_map(|(e, b)| b.listener.map(|(p, _, until)| (*e, p, until))).collect());
+    for (entity, player, until) in talking {
+        let me = host.entity(entity).and_then(|e| e.position(host));
+        let them = host.entity(player).and_then(|e| e.position(host));
+        let keep = match (me, them) {
+            (Some(a), Some(b)) => now < until && ((a[0] - b[0]).powi(2) + (a[2] - b[2]).powi(2)).sqrt() <= TALK_REACH,
+            _ => false,
+        };
+        with(|w| {
+            if let Some(brain) = w.brains.get_mut(&entity) {
+                brain.listener = match (keep, them) {
+                    (true, Some(b)) => Some((player, [b[0], b[1] + 1.62, b[2]], until)),
+                    _ => None,
+                };
+            }
+        });
+    }
 }
 
 /// Ground height at a column, if it's loaded.
@@ -361,7 +472,7 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
         }
         let_through_doors(host, entity);
         with(|w| {
-            w.brains.insert(entity, Brain { id, target: None });
+            w.brains.insert(entity, Brain { id, target: None, listener: None });
             w.dead.remove(&id);
             if let Some((_, pop)) = w.population.as_mut() {
                 pop.0.insert(id);
@@ -443,4 +554,29 @@ pub fn summary() -> String {
         let pop = w.population.as_ref().map_or(0, |(_, p)| p.0.len());
         format!("{pop} residents have moved in; {} are loaded nearby.", w.brains.len())
     })
+}
+
+/// `/rpg npcs`: what the director knows, and the residents near the asker.
+pub fn report(host: &mut dyn ServerHost, asker: Option<PlayerRef>) -> Vec<mod_api::Text> {
+    let mut out = vec![text::colored(summary(), 0xA8A8A8)];
+    let Some(player) = asker else { return out };
+    let Some(me) = player.entity().position(host) else { return out };
+    let Some(realm) = player.level(host).and_then(|l| l.seed(host)).and_then(realm_for) else { return out };
+    let live: Vec<(u32, NpcId)> = with(|w| w.brains.iter().map(|(e, b)| (*e, b.id)).collect());
+    let mut near: Vec<(f64, u32, NpcId)> = live
+        .into_iter()
+        .filter_map(|(e, id)| {
+            let p = host.entity(e)?.position(host)?;
+            let d = ((p[0] - me[0]).powi(2) + (p[2] - me[2]).powi(2)).sqrt();
+            (d < 48.0).then_some((d, e, id))
+        })
+        .collect();
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (d, e, id) in near.into_iter().take(10) {
+        let Some(layout) = realm.index.layout(id.settlement) else { continue };
+        let Some(n) = core::npc(&realm.plan, layout, id) else { continue };
+        let trade = if n.profession.trades() { ", trades" } else { "" };
+        out.push(text::colored(format!("  #{e} {} — {}{trade}, {d:.0} blocks", n.full_name(), n.profession.name()), 0xE8E2D0));
+    }
+    out
 }

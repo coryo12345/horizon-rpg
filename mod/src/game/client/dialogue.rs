@@ -17,15 +17,24 @@ pub fn render(draw: &mut dyn DrawContext, mouse: [f32; 2]) {
     draw.text(&view.title, [h.x + 2.0, h.y + 12.0], TEXT_DIM, false);
     draw.fill([h.x, h.bottom() - 2.0, h.w, 1.0], argb(0x90, 0xB89B5E));
     let measure = |s: &str| draw.text_width(s);
-    let lines = wrap(&format!("\"{}\"", view.text), layout.text.w - 4.0, measure);
-    for (i, line) in lines.iter().take(MAX_LINES).enumerate() {
-        draw::text(draw, line, [layout.text.x + 2.0, layout.text.y + 3.0 + i as f32 * LINE_H], TEXT);
+    // Speech in quotes; notes after a line break (rewards, hints) as they are.
+    let (speech, note) = view.text.split_once('\n').unwrap_or((&view.text, ""));
+    let mut lines = wrap(&format!("\"{speech}\""), layout.text.w - 4.0, measure);
+    let spoken = lines.len();
+    if !note.is_empty() {
+        lines.extend(wrap(note, layout.text.w - 4.0, measure));
     }
-    for (i, (choice, r)) in view.choices.iter().zip(&layout.choices).enumerate() {
+    for (i, line) in lines.iter().take(MAX_LINES).enumerate() {
+        let color = if i < spoken { TEXT } else { 0xFFE8C36A };
+        draw::text(draw, line, [layout.text.x + 2.0, layout.text.y + 3.0 + i as f32 * LINE_H], color);
+    }
+    for (i, (answer, r)) in view.choices.iter().zip(&layout.choices).enumerate() {
         if r.contains(mouse) {
             draw.fill(r.arr(), ROW_HOVER);
         }
-        draw::text(draw, &format!("{}. {}", i + 1, choice.label()), [r.x + 4.0, r.y + 3.0], if r.contains(mouse) { GOLD } else { TEXT });
+        let quest = matches!(answer.choice, Choice::Offer(_) | Choice::TurnIn(_) | Choice::Accept(_));
+        let color = if r.contains(mouse) { GOLD } else if quest { 0xFFFFE08A } else { TEXT };
+        draw::text(draw, &format!("{}. {}", i + 1, answer.label), [r.x + 4.0, r.y + 3.0], color);
     }
 }
 
@@ -35,7 +44,7 @@ pub fn click(mouse: [f32; 2]) -> bool {
     let Some(view) = s.dialogue.clone() else { return false };
     let layout = DialogueLayout::new(s.screen_size, view.choices.len());
     let Some(i) = layout.choice_at(mouse) else { return false };
-    let choice = view.choices[i];
+    let choice = view.choices[i].choice;
     s.outbox.push(Request::Dialogue { entity: view.entity, choice: choice.tag() });
     if choice == Choice::Farewell {
         s.dialogue = None;

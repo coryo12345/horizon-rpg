@@ -26,6 +26,8 @@ pub enum Notice {
     Refused(String),
     /// A new ability unlocked, and the bar slot it went into.
     AbilityUnlocked { ability: Ability, slot: Option<usize> },
+    /// A quest moved on.
+    Quest(crate::rpg::quest::Advance),
 }
 
 #[derive(Debug)]
@@ -166,6 +168,9 @@ impl Sessions {
         let level_up = s.profile.skills.add_xp(skill, amount);
         s.dirty = true;
         s.notices.push(Notice::Xp { skill, amount });
+        for a in s.profile.quests.on_xp(skill, amount) {
+            s.notices.push(Notice::Quest(a));
+        }
         if let Some(up) = level_up {
             s.notices.push(Notice::LevelUp(up));
             for ability in Ability::unlocked_between(up.skill, up.from, up.to) {

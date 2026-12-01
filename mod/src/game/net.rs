@@ -3,6 +3,7 @@
 use super::log::rpg_warn;
 use crate::rpg::net::{PROTOCOL, Request};
 use crate::rpg::util::codec::Codec;
+use crate::rpg::economy::shop::ShopView;
 use crate::rpg::npc::dialogue::DialogueView;
 use mod_api::{
     ClientHost, HandlerThread, IPayloadContext, PayloadCodec, PayloadDecodeError, PayloadId, PayloadReader,
@@ -30,6 +31,7 @@ impl PayloadCodec for Packet {
 
 static TO_SERVER: OnceLock<ToServer<Packet>> = OnceLock::new();
 static DIALOGUE: OnceLock<ToClient<Packet>> = OnceLock::new();
+static SHOP: OnceLock<ToClient<Packet>> = OnceLock::new();
 
 pub fn register(registrar: &mut dyn Registrar) {
     let mut payloads = registrar.payload_handlers();
@@ -39,6 +41,36 @@ pub fn register(registrar: &mut dyn Registrar) {
     let _ = TO_SERVER.set(token);
     let token = view.play_to_client_typed::<Packet>(PayloadId("rpg:dialogue".into()), handle_dialogue);
     let _ = DIALOGUE.set(token);
+    let token = view.play_to_client_typed::<Packet>(PayloadId("rpg:shop".into()), handle_shop);
+    let _ = SHOP.set(token);
+}
+
+/// A trader's shop arrives on the client (empty: close it).
+fn handle_shop(packet: Packet, _cx: &mut dyn IPayloadContext) -> Result<(), String> {
+    let mut s = super::client::state::lock();
+    if packet.0.is_empty() {
+        s.shop = None;
+        s.close_requested = true;
+        return Ok(());
+    }
+    match ShopView::from_bytes(&packet.0) {
+        Ok(view) => {
+            s.dialogue = None;
+            s.shop = Some(view);
+            s.open_shop_requested = true;
+        }
+        Err(e) => rpg_warn!("ignoring malformed shop: {e}"),
+    }
+    Ok(())
+}
+
+/// Sends a shop to a player (`None` closes it).
+pub fn send_shop(host: &mut dyn ServerHost, player: PlayerRef, view: Option<&ShopView>) {
+    let Some(token) = SHOP.get() else { return };
+    let body = view.map_or_else(Vec::new, |v| v.to_bytes());
+    if let Err(e) = token.send(host, player, &Packet(body)) {
+        rpg_warn!("could not send shop: {e:?}");
+    }
 }
 
 /// A conversation page arrives on the client: show it.
@@ -83,6 +115,10 @@ fn handle_request(packet: Packet, cx: &mut dyn IPayloadContext) -> Result<(), St
     let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
     match request {
         Request::Dialogue { entity, choice } => super::npc::on_dialogue(host, player, entity, choice),
+        Request::AbandonQuest { index } => super::quests::abandon(host, player, index as usize),
+        Request::PinQuest { index } => super::quests::pin(player, index as usize),
+        Request::Buy { entity, line } => super::shops::buy(host, player, entity, line as usize),
+        Request::Sell { entity, item, all } => super::shops::sell(host, player, entity, &item, all),
         other => super::abilities::on_request(host, player, other),
     }
     Ok(())

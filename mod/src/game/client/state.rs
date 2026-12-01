@@ -16,6 +16,8 @@ pub enum Page {
     Character,
     Spellbook,
     Dialogue,
+    Journal,
+    Shop,
 }
 
 pub struct ClientState {
@@ -40,6 +42,15 @@ pub struct ClientState {
     pub dialogue: Option<DialogueView>,
     /// Open the mod's screen at the next client tick (packet handlers can't).
     pub open_requested: bool,
+    /// The trader's shop the server last sent.
+    pub shop: Option<crate::rpg::economy::shop::ShopView>,
+    pub open_shop_requested: bool,
+    /// The journal's selected quest.
+    pub journal_selected: usize,
+    /// What the local player carries, by item id (for quest progress on gathering).
+    pub carried: Vec<(String, u32)>,
+    /// The local player's position.
+    pub position: [f64; 3],
 }
 
 static STATE: Mutex<ClientState> = Mutex::new(ClientState {
@@ -55,6 +66,11 @@ static STATE: Mutex<ClientState> = Mutex::new(ClientState {
     outbox: Vec::new(),
     dialogue: None,
     open_requested: false,
+    shop: None,
+    open_shop_requested: false,
+    journal_selected: 0,
+    carried: Vec::new(),
+    position: [0.0; 3],
 });
 
 pub fn lock() -> MutexGuard<'static, ClientState> {
@@ -70,8 +86,24 @@ pub fn refresh_profile(host: &mut dyn ClientHost) {
     let profile = PROFILE.get_existing(host.attachments(), Holder::Player(player.uuid())).ok().flatten();
     let mana = MANA.get_existing(host.attachments(), Holder::Player(player.uuid())).ok().flatten();
     let now = player.level(host).and_then(|l| l.game_time(host)).unwrap_or(0).max(0) as u64;
+    let mut carried: Vec<(String, u32)> = Vec::new();
+    for stack in player.inventory(host).unwrap_or_default() {
+        let id = stack.item().id(host);
+        match carried.iter_mut().find(|(k, _)| *k == id) {
+            Some((_, n)) => *n += stack.count(),
+            None => carried.push((id, stack.count())),
+        }
+    }
+    let position = player.entity().position(host).unwrap_or([0.0; 3]);
     let mut s = lock();
+    s.carried = carried;
+    s.position = position;
     s.profile = profile;
     s.mana = mana;
     s.now = now;
+}
+
+/// How many of an item the local player carries.
+pub fn carried(list: &[(String, u32)], id: &str) -> u32 {
+    list.iter().find(|(k, _)| k == id).map_or(0, |(_, n)| *n)
 }

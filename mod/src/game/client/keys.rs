@@ -8,6 +8,7 @@ use mod_api::{ClientHost, KeyConflictContext, KeyRegistration, Registrar};
 
 pub const CHARACTER: &str = "character";
 pub const SPELLBOOK: &str = "spellbook";
+pub const JOURNAL: &str = "journal";
 /// Ability bar slots, in order.
 pub const SLOTS: [&str; BAR_SLOTS] = ["ability_1", "ability_2", "ability_3", "ability_4", "ability_5"];
 const SLOT_KEYS: [&str; BAR_SLOTS] = ["z", "x", "c", "v", "b"];
@@ -23,6 +24,7 @@ pub fn register(registrar: &mut dyn Registrar) {
     };
     registrar.register_key_mapping(key(CHARACTER, "Character sheet", "k"));
     registrar.register_key_mapping(key(SPELLBOOK, "Spellbook", "p"));
+    registrar.register_key_mapping(key(JOURNAL, "Quest journal", "j"));
     for (i, id) in SLOTS.iter().enumerate() {
         registrar.register_key_mapping(key(id, &format!("Ability slot {}", i + 1), SLOT_KEYS[i]));
     }
@@ -36,6 +38,10 @@ pub fn poll(host: &mut dyn ClientHost) {
     }
     if host.consume_click(MOD_ID, SPELLBOOK) && host.playing() {
         state::lock().page = Page::Spellbook;
+        host.mod_screen_open(MOD_ID);
+    }
+    if host.consume_click(MOD_ID, JOURNAL) && host.playing() {
+        state::lock().page = Page::Journal;
         host.mod_screen_open(MOD_ID);
     }
     for (slot, id) in SLOTS.iter().enumerate() {

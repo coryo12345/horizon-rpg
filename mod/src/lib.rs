@@ -81,8 +81,9 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
-    fn living_death(&self, _host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
+    fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
         game::npc::on_death(event);
+        game::quests::on_death(host, event);
         Flow::Continue
     }
 

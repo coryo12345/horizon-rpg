@@ -2,6 +2,8 @@
 //! functions decide where things go, so layouts are unit tested.
 pub mod character;
 pub mod dialogue;
+pub mod journal;
+pub mod shop;
 pub mod spellbook;
 
 /// A rectangle in GUI pixels: `x, y, w, h`.

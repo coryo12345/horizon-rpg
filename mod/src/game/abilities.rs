@@ -20,7 +20,7 @@ use std::collections::{HashSet, VecDeque};
 pub fn on_request(host: &mut dyn ServerHost, player: PlayerRef, request: Request) {
     match request {
         Request::UseSlot { slot } => use_slot(host, player, slot as usize),
-        Request::Dialogue { .. } => {}
+        Request::Dialogue { .. } | Request::AbandonQuest { .. } | Request::PinQuest { .. } | Request::Buy { .. } | Request::Sell { .. } => {}
         Request::SetSlot { slot, action } => edit_bar(player, |profile| {
             if let Some(key) = &action
                 && !Action::parse(key).is_some_and(|a| a.available(profile))
