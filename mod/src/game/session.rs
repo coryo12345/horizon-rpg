@@ -62,6 +62,16 @@ pub enum CombatEvent {
     Taken { player: u128, damage_type: String, damage: f32 },
 }
 
+/// An entity to spawn at the next tick of its level: `summon` only works while a level is in
+/// place, which a payload handler doesn't have.
+#[derive(Clone, Debug)]
+pub struct PendingSpawn {
+    pub dimension: String,
+    pub kind: &'static str,
+    pub pos: [f64; 3],
+    pub nbt: mod_api::Compound,
+}
+
 /// A block break `break_block` judged, for `block_drops` to finish.
 #[derive(Clone, Copy, Debug)]
 pub struct PendingBreak {
@@ -75,6 +85,7 @@ pub struct Sessions {
     pub by_entity: HashMap<u32, u128>,
     pub combat: Vec<CombatEvent>,
     pub pending_breaks: Vec<PendingBreak>,
+    pub spawns: Vec<PendingSpawn>,
     pub rng: Rng,
     /// The overworld's game time at the last server tick, for hooks that can't read it.
     pub now: u64,
@@ -87,6 +98,7 @@ impl Sessions {
             by_entity: HashMap::new(),
             combat: Vec::new(),
             pending_breaks: Vec::new(),
+            spawns: Vec::new(),
             rng: Rng::new(0x5EED_0F_5E55_1045),
             now: 0,
         }

@@ -8,7 +8,7 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
-    ClientHost, ClientTickPostEvent, GuiRenderPostEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
+    ClientHost, ClientTickPostEvent, GuiRenderPostEvent, HostSide, LevelTickPostEvent, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent,
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
     RegistrationContext, PlayerBrewedPotionEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
@@ -57,6 +57,12 @@ impl Hooks for Mod {
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if let ServerTickPhase::ServerTickEnd { .. } = event.phase {
             game::players::on_tick_end(host);
+        }
+    }
+
+    fn level_tick_post(&self, host: HostSide<'_>, event: &mut LevelTickPostEvent) {
+        if let HostSide::Server(host) = host {
+            game::abilities::on_level_tick(host, event.level);
         }
     }
 

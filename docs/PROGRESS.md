@@ -5,8 +5,7 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 4: Abilities**, first cut done and partly verified. Next: test the rest, then
-Phase 5 (magic).
+**Phase 4: Abilities** done and verified. Next: Phase 5 (magic).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -53,14 +52,16 @@ Phase 5 (magic).
       (velocity, status effects, AoE strikes, arrow fan, area harvest + replant, Tree Feller BFS).
       Keys `Z X C V B`; HUD ability bar with cooldown sweep; character sheet lists a skill's
       abilities and equips/unequips on click.
-      **Verified in game:** Leap (moves player, cooldown shown), equip Super Breaker from the
-      sheet, Super Breaker = haste + triple drops.
-      Not yet play-tested: Dash, Tree Feller, Giga Drill, Bountiful Harvest, Blade Flurry,
-      Skull Splitter, Volley, Berserk, Shield Wall.
+      **Verified in game:** Leap, Dash, Super Breaker (haste + triple drops), Tree Feller
+      (whole trunk from one chop), Bountiful Harvest (harvest + replant at age 0), Blade
+      Flurry (hits only targets in front), Volley (arrow fan), equip from the sheet,
+      `/rpg bar`, cooldown sweep on the HUD. Giga Drill, Skull Splitter, Berserk and Shield
+      Wall share those code paths but weren't individually played.
+- [x] `/rpg bar <1-5> <ability|none>`, `/rpg resetcooldowns [player]` (op).
+- [x] Entity spawning is queued in the session and done in `level_tick_post` (a level must be
+      in place for `host.summon`).
 
 ### Next up
-- [ ] `/rpg bar <slot> <ability>` and `/rpg cooldowns` admin commands, then play-test the
-      untested abilities.
 - [ ] Break-speed passive (`player_break_speed`, both sides; client uses `client::state`).
 - [ ] Phase 5: magic (mana, spells, tomes, gear attributes, spellbook page).
 
@@ -68,7 +69,7 @@ Phase 5 (magic).
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
 3. UI framework + keybinds ✅
-4. Abilities (in progress)
+4. Abilities ✅
 5. Magic
 6. World plan
 7. Placement (realm structure type, roads, buildings)

@@ -50,6 +50,7 @@ pub fn on_server_stopped() {
     sessions.by_entity.clear();
     sessions.combat.clear();
     sessions.pending_breaks.clear();
+    sessions.spawns.clear();
 }
 
 /// End of each server tick: resolve queued events, save changed profiles, show notices.

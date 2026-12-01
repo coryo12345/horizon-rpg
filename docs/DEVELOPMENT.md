@@ -88,7 +88,21 @@ MCP quirks seen so far:
   generates. Wait for `first frame after` in the log, then use `game_command` (it works even
   when `game_wait_ready` doesn't).
 - `game_tp` may not move the player; `game_command` with `tp @s X Y Z` does.
-- A new world spawns hostile mobs: run `difficulty peaceful` for non-combat tests. Test single player, then LAN or dedicated server for
+- A new world spawns hostile mobs: run `difficulty peaceful` for non-combat tests.
+- The first `game_key` tap after a `game_command` is often swallowed (chat closing). Wait a
+  few ticks (`game_wait`) and tap twice when testing keybinds.
+- `game_messages` can lag behind the screen; `game_screenshot` is the ground truth.
+- After `native-build`, quit the game and wait for `horizon-client` to exit before `play`,
+  or the old build keeps running.
+
+API gotchas found so far:
+- `EntitiesServerHost::summon(dimension, kind, pos, nbt)`: two `&str`s, dimension first.
+- Spawning needs a level in place: do it from `level_tick_post`, not a payload handler.
+- `PlayerRef::is_spectator` can return `None`; use `game_mode()`.
+- `DrawContext::item(key, pos, size)`: `size` is GUI pixels (16 = a slot), not a scale.
+- `PlayerRef::name` is server-only.
+- No `log` crate: `eprintln!` output doesn't reach `latest.log`. Debug through chat
+  (`player.tell`) or the HUD. Test single player, then LAN or dedicated server for
 multiplayer behaviour. Dedicated server: `horizon-launcher native-build mod --server-output DIR
 --version <tag>` (see the modding book's standalone server export page).
 

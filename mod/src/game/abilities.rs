@@ -2,13 +2,13 @@
 //! effects (movement, strikes, buffs, area harvests, tree felling).
 use super::log::rpg_warn;
 use super::registry;
-use super::session::{self, Notice};
+use super::session::{self, Notice, PendingSpawn};
 use crate::rpg::abilities::{self, Ability, BAR_SLOTS};
 use crate::rpg::net::Request;
 use crate::rpg::skills::sources;
 use crate::rpg::util::blockstate::ParsedState;
 use mod_api::{
-    ActiveEffect, BlockUpdateFlags, EffectKey, EntityRef, LevelRef, ParticleKey, ParticleOptions, PlayerRef,
+    ActiveEffect, BlockUpdateFlags, Compound, EffectKey, Tag, EntityRef, LevelRef, ParticleKey, ParticleOptions, PlayerRef,
     ServerHost, SoundSource,
 };
 use std::cell::Cell;
@@ -243,40 +243,36 @@ impl Ctx {
     }
 }
 
-/// Volley: a fan of arrows along the player's aim, summoned as the player's own.
+/// Volley: a fan of arrows along the player's aim, spawned as the player's own.
 fn volley(host: &mut dyn ServerHost, ctx: &Ctx, level: u32) {
     let count = Ability::volley_arrows(level) as i32;
     let [lx, ly, lz] = ctx.look;
     let yaw = lz.atan2(lx);
-    let pitch_y = ly;
-    let flat = (1.0 - pitch_y * pitch_y).max(0.0).sqrt();
-    let owner = uuid_int_array(ctx.player.uuid());
+    let flat = (1.0 - ly * ly).max(0.0).sqrt();
+    let Some(dimension) = ctx.level.dimension().id(host) else { return };
+    let owner = uuid_ints(ctx.player.uuid());
     let [ex, ey, ez] = ctx.eye();
     let speed = 2.6;
-    let damage = Ability::Volley.damage(level) / speed as f32;
+    let damage = (Ability::Volley.damage(level) / speed as f32) as f64;
     for i in 0..count {
-        let offset = (i - count / 2) as f64 * 0.12;
-        let a = yaw + offset;
-        let motion = [a.cos() * flat * speed, pitch_y * speed, a.sin() * flat * speed];
-        let cmd = format!(
-            "summon minecraft:arrow {:.3} {:.3} {:.3} {{Motion:[{:.4}d,{:.4}d,{:.4}d],Owner:{owner},pickup:0b,damage:{:.2}d}}",
-            ex + motion[0] * 0.4,
-            ey + motion[1] * 0.4,
-            ez + motion[2] * 0.4,
-            motion[0],
-            motion[1],
-            motion[2],
-            damage,
-        );
-        let _ = host.commands().run_command(&cmd);
+        let a = yaw + (i - count / 2) as f64 * 0.12;
+        let motion = [a.cos() * flat * speed, ly * speed, a.sin() * flat * speed];
+        let pos = [ex + motion[0] * 0.4, ey + motion[1] * 0.4, ez + motion[2] * 0.4];
+        let nbt: Compound = [
+            ("Motion".into(), Tag::List(motion.iter().map(|v| Tag::Double(v.to_bits())).collect())),
+            ("Owner".into(), Tag::IntArray(owner.to_vec())),
+            ("pickup".into(), Tag::Byte(0)),
+            ("damage".into(), Tag::Double(damage.to_bits())),
+        ]
+        .into();
+        session::lock().spawns.push(PendingSpawn { dimension: dimension.clone(), kind: "minecraft:arrow", pos, nbt });
     }
     ctx.sound(host, "minecraft:item.crossbow.shoot", 0.9);
 }
 
-/// A UUID as NBT's int array: `[I;a,b,c,d]`.
-fn uuid_int_array(uuid: u128) -> String {
-    let parts = [(uuid >> 96) as u32, (uuid >> 64) as u32, (uuid >> 32) as u32, uuid as u32];
-    format!("[I;{},{},{},{}]", parts[0] as i32, parts[1] as i32, parts[2] as i32, parts[3] as i32)
+/// A UUID as NBT's four ints, most significant first.
+fn uuid_ints(uuid: u128) -> [i32; 4] {
+    [(uuid >> 96) as u32 as i32, (uuid >> 64) as u32 as i32, (uuid >> 32) as u32 as i32, uuid as u32 as i32]
 }
 
 /// Bountiful Harvest: break every grown crop within 4 blocks as the player, and replant.
@@ -383,4 +379,22 @@ fn connected_logs(host: &dyn ServerHost, level: LevelRef, origin: [i32; 3], bloc
         }
     }
     out
+}
+
+/// Each level tick (server side): spawn what abilities queued for this level.
+pub fn on_level_tick(host: &mut dyn ServerHost, level: LevelRef) {
+    let Some(dimension) = level.dimension().id(host) else { return };
+    let ready: Vec<PendingSpawn> = {
+        let mut sessions = session::lock();
+        if sessions.spawns.is_empty() {
+            return;
+        }
+        let (ready, rest) = std::mem::take(&mut sessions.spawns).into_iter().partition(|s| s.dimension == dimension);
+        sessions.spawns = rest;
+        ready
+    };
+    for spawn in ready {
+        // `summon(dimension, kind, pos, nbt)`: both are `&str`, mind the order.
+        host.summon(&spawn.dimension, spawn.kind, spawn.pos, spawn.nbt);
+    }
 }

@@ -2,6 +2,7 @@
 use super::players;
 use super::session;
 use super::text::{self, GOLD, GREY, RED, WHITE};
+use crate::rpg::abilities::{Ability, BAR_SLOTS};
 use crate::rpg::skills::{Skill, curve::MAX_LEVEL};
 use mod_api::command::{CommandArgumentValue, CommandInvocation, CommandSource};
 use mod_api::{Command, Flow, PlayerRef, RegisterCommandsEvent, RunModCommandEvent, ServerHost, Text};
@@ -14,6 +15,8 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::new("rpg"),
         Command::new("rpg skills [target:player]"),
         Command::new("rpg popups <on:boolean>"),
+        Command::new("rpg bar <slot:integer> <ability:word>"),
+        Command::op("rpg resetcooldowns [target:player]", ADMIN),
         Command::op("rpg setlevel <target:player> <skill:word> <level:integer>", ADMIN),
         Command::op("rpg addxp <target:player> <skill:word> <amount:integer>", ADMIN),
     ]);
@@ -32,6 +35,8 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         None => help(),
         Some("skills") => skills(host, cmd, source_player),
         Some("popups") => popups(cmd, source_player),
+        Some("bar") => bar(cmd, source_player),
+        Some("resetcooldowns") => reset_cooldowns(cmd, source_player),
         Some("setlevel") => admin_change(host, cmd, |s, skill, n| s.set_level(skill, n.min(MAX_LEVEL as i64) as u32)),
         Some("addxp") => admin_change(host, cmd, |s, skill, n| {
             s.add_xp(skill, n as u64);
@@ -49,6 +54,10 @@ fn help() -> Vec<Text> {
         text::bold("Horizon RPG", GOLD),
         text::line([text::colored("/rpg skills [player]", WHITE), text::colored(" - skill levels", GREY)]),
         text::line([text::colored("/rpg popups <true|false>", WHITE), text::colored(" - XP popups", GREY)]),
+        text::line([
+            text::colored("/rpg bar <1-5> <ability|none>", WHITE),
+            text::colored(" - set an ability bar slot", GREY),
+        ]),
     ]
 }
 
@@ -108,4 +117,49 @@ fn admin_change(
     };
     let name = target.name(host).unwrap_or_default();
     vec![text::colored(format!("{name}'s {} is now level {level}.", skill.name()), GREY)]
+}
+
+fn bar(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(player) = source else { return vec![text::colored("Players only.", RED)] };
+    let (Some(CommandArgumentValue::Integer(slot)), Some(CommandArgumentValue::String(key))) =
+        (cmd.argument("slot"), cmd.argument("ability"))
+    else {
+        return help();
+    };
+    let slot = *slot - 1;
+    if !(0..BAR_SLOTS as i32).contains(&slot) {
+        return vec![text::colored(format!("Slots are 1 to {BAR_SLOTS}."), RED)];
+    }
+    let key = key.to_lowercase();
+    let mut sessions = session::lock();
+    let Some(s) = sessions.players.get_mut(&player.uuid()) else { return vec![] };
+    if key == "none" {
+        s.profile.bar.set(slot as usize, None);
+        s.dirty = true;
+        return vec![text::colored(format!("Slot {} cleared.", slot + 1), GREY)];
+    }
+    let Some(ability) = Ability::from_key(&key) else {
+        let all: Vec<_> = Ability::ALL.iter().map(|a| a.key()).collect();
+        return vec![text::colored(format!("Unknown ability. One of: {}", all.join(", ")), RED)];
+    };
+    if !ability.unlocked(&s.profile.skills) {
+        return vec![text::colored(
+            format!("{} needs {} level {}.", ability.name(), ability.skill().name(), ability.unlock_level()),
+            RED,
+        )];
+    }
+    s.profile.bar.remove(ability.key());
+    s.profile.bar.set(slot as usize, Some(ability.key().to_string()));
+    s.dirty = true;
+    vec![text::colored(format!("{} is in slot {}.", ability.name(), slot + 1), GREY)]
+}
+
+fn reset_cooldowns(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(target) = player_arg(cmd, "target").or(source) else { return help() };
+    let mut sessions = session::lock();
+    if let Some(s) = sessions.players.get_mut(&target.uuid()) {
+        s.profile.cooldowns.clear();
+        s.dirty = true;
+    }
+    vec![text::colored("Cooldowns reset.", GREY)]
 }
