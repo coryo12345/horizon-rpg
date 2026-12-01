@@ -64,6 +64,7 @@ impl Hooks for Mod {
     fn level_tick_post(&self, host: HostSide<'_>, event: &mut LevelTickPostEvent) {
         if let HostSide::Server(host) = host {
             game::abilities::on_level_tick(host, event.level);
+            game::worldgen::sync_saved_plan(host, event.level);
         }
     }
 

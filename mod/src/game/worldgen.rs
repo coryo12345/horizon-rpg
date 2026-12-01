@@ -4,6 +4,7 @@
 //!
 //! Worldgen runs on worker threads with no `Host`: everything here is `Send + Sync`,
 //! deterministic, and keeps no mutable state but the per-seed plan cache.
+use super::attachments::{REALM, StoredPlan};
 use super::log::rpg_warn;
 use crate::rpg::util::blockstate::ParsedState;
 use crate::rpg::world::build::buildings::BuildingSpec;
@@ -14,7 +15,7 @@ use crate::rpg::world::plan::{PoiKind, RoadTier, SettlementKind, WorldPlan};
 use crate::rpg::world::planner::{self, PlanConfig};
 use crate::rpg::world::terrain::TerrainSampler;
 use mod_api::{
-    BlockKey, BlockMetadata, BlockState, BoundingBox, Compound, FoundStructure, GenerationContext, HeightmapType,
+    Holder, LevelRef, ServerHost, BlockKey, BlockMetadata, BlockState, BoundingBox, Compound, FoundStructure, GenerationContext, HeightmapType,
     PieceBeardifier, PieceContext, Registrar, StateConstraint, StructureError, StructurePiece, StructureType, Tag,
     TerrainAdjustment,
 };
@@ -45,6 +46,57 @@ pub fn register(r: &mut dyn Registrar) {
 /// The plan for a seed, if it has been made in this process.
 pub fn realm_for(seed: i64) -> Option<Arc<Realm>> {
     PLANS.lock().ok()?.iter().find(|(s, _)| *s == seed).map(|(_, r)| r.clone())
+}
+
+/// Seeds whose plan is known to be in the level's saved data (or was just read from it).
+static SYNCED: Mutex<Vec<i64>> = Mutex::new(Vec::new());
+
+fn insert_realm(seed: i64, plan: WorldPlan) -> Arc<Realm> {
+    let mut plans = PLANS.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some((_, r)) = plans.iter().find(|(s, _)| *s == seed) {
+        return r.clone();
+    }
+    let index = PlanIndex::build(&plan);
+    let realm = Arc::new(Realm { plan, index });
+    plans.push((seed, realm.clone()));
+    realm
+}
+
+/// Keeps the plan and the overworld's saved copy in step (call with the overworld in place):
+/// saves a freshly planned world, or loads the saved plan after a restart. Cheap once done.
+pub fn sync_saved_plan(host: &mut dyn ServerHost, level: LevelRef) {
+    if level.dimension().id(host).as_deref() != Some("minecraft:overworld") {
+        return;
+    }
+    let Some(seed) = level.seed(host) else { return };
+    if SYNCED.lock().map_or(true, |s| s.contains(&seed)) {
+        return;
+    }
+    let planned = realm_for(seed);
+    let saved = match REALM.get_existing(host, Holder::Level) {
+        Ok(saved) => saved.and_then(|s| s.0),
+        Err(e) => {
+            rpg_warn!("could not read the saved realm: {e:?}");
+            None
+        }
+    };
+    match (planned, saved) {
+        (Some(realm), None) => {
+            if let Err(e) = REALM.set(host, Holder::Level, StoredPlan(Some(realm.plan.clone()))) {
+                rpg_warn!("could not save the realm: {e:?}");
+                return;
+            }
+        }
+        (None, Some(plan)) => {
+            insert_realm(seed, plan);
+        }
+        (Some(_), Some(_)) => {}
+        // Not planned yet (no new terrain since the world was made): try again later.
+        (None, None) => return,
+    }
+    if let Ok(mut s) = SYNCED.lock() {
+        s.push(seed);
+    }
 }
 
 /// Terrain queries through the generator: deterministic for the seed, valid anywhere.

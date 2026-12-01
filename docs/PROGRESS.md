@@ -6,7 +6,7 @@ build and test is `docs/DEVELOPMENT.md`.
 ## Where we are
 
 **Phase 7: Placement** works in game: roads, roadside places, and settlements with streets
-and composed buildings. Next: persist the plan, then Phase 8 (NPCs).
+and composed buildings. Next: Phase 8 (NPCs).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -128,7 +128,11 @@ and composed buildings. Next: persist the plan, then Phase 8 (NPCs).
       crenellated keep, a 19-building town generated after a restart.
 
 ### Next up
-- [ ] Persist the plan to a level attachment (server systems need it after restarts).
+- [x] Plan persisted: `REALM` level attachment on the overworld (`game/attachments.rs`),
+      synced by `worldgen::sync_saved_plan` from `level_tick_post`: saves a fresh plan once,
+      or loads the saved one after a restart (worldgen only plans when new terrain generates).
+      **Verified:** the plan is written to `dimensions/minecraft/overworld/data/horizon/
+      attachments.dat` (~22 KB); the load path relies on the plan codec's round-trip test.
 - [ ] Phase 8: NPCs that live in the plots (functions give professions), walk the streets
       and roads, dialogue UI.
 - Known: vegetation runs after structures, so trees grow on streets and beside buildings.
@@ -144,7 +148,7 @@ and composed buildings. Next: persist the plan, then Phase 8 (NPCs).
 4. Abilities ✅
 5. Magic ✅ (gear pending)
 6. World plan ✅ (core)
-7. Placement ✅ (plan persistence pending)
+7. Placement ✅
 8. NPCs
 9. Quests
 10. Economy

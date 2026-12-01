@@ -6,7 +6,8 @@ use crate::rpg::MOD_ID;
 use crate::rpg::magic::Mana;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::skills::placed::PlacedBlocks;
-use crate::rpg::util::codec::Codec;
+use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
+use crate::rpg::world::WorldPlan;
 use mod_api::{AttachmentCodec, AttachmentError, AttachmentType, Compound, Tag};
 
 const KEY: &str = "d";
@@ -50,6 +51,35 @@ pub static PLACED: AttachmentType<PlacedBlocks> = AttachmentType {
     name: "placed",
     default: PlacedBlocks::default,
     codec: Some(AttachmentCodec { encode: encode::<PlacedBlocks>, decode: decode::<PlacedBlocks> }),
+    copy_on_death: false,
+    sync: false,
+};
+
+/// The world plan, kept with the overworld. Worldgen plans the world only when it generates new
+/// terrain, so after a restart the server reads the plan from here instead.
+#[derive(Clone, Debug, Default)]
+pub struct StoredPlan(pub Option<WorldPlan>);
+
+impl Codec for StoredPlan {
+    fn encode(&self, w: &mut Writer) {
+        match &self.0 {
+            Some(plan) => {
+                w.varint(1);
+                plan.encode(w);
+            }
+            None => w.varint(0),
+        }
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        Ok(StoredPlan(if r.varint()? == 1 { Some(WorldPlan::decode(r)?) } else { None }))
+    }
+}
+
+pub static REALM: AttachmentType<StoredPlan> = AttachmentType {
+    namespace: MOD_ID,
+    name: "realm",
+    default: StoredPlan::default,
+    codec: Some(AttachmentCodec { encode: encode::<StoredPlan>, decode: decode::<StoredPlan> }),
     copy_on_death: false,
     sync: false,
 };
