@@ -47,6 +47,10 @@ pub fn target(layout: &Layout, plaza: [i32; 2], npc: &Npc, day_time: u64) -> Tar
         layout.plots.get(id as usize).map(|p| Target { pos: if inside { p.center } else { p.front() }, inside, roam })
     };
     let fallback = Target { pos: plaza, inside: false, roam: 10 };
+    // Gate guards keep their post, day and night.
+    if npc.id.is_gate_guard() {
+        return super::post(layout, npc.id).map_or(fallback, |pos| Target { pos, inside: false, roam: 1 });
+    }
     match activity(day_time) {
         Activity::Sleep => home.map(|p| Target { pos: p.center, inside: true, roam: 1 }),
         Activity::Morning => home.map(|p| Target { pos: p.front(), inside: false, roam: 4 }),
@@ -100,6 +104,14 @@ mod tests {
         let layout = index.layout(s.id).unwrap();
         for id in residents(&plan, layout) {
             let n = npc(&plan, layout, id).unwrap();
+            if id.is_gate_guard() {
+                // Always at their post, which is inside the wall.
+                let post = crate::rpg::npc::post(layout, id).unwrap();
+                assert_eq!(target(layout, s.center, &n, 18000).pos, post);
+                assert_eq!(target(layout, s.center, &n, 6000).pos, post);
+                assert!(dist(post, s.center) < s.radius as f64 + 4.0);
+                continue;
+            }
             let home = &layout.plots[n.home as usize];
             let night = target(layout, s.center, &n, 18000);
             assert!(night.inside && night.pos == home.center);

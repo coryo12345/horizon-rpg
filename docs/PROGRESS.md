@@ -174,7 +174,13 @@ balance, server guide), settlement walls and gates.
       Not saved: ones left from a previous session are discarded. `/rpg npcs` shows where each
       NPC is heading. **Verified in game:** merchants, wardens and pilgrims appear and talk
       ("Travelling Merchant" with Trade), a merchant walked 33 blocks along its road in 15 s.
-- [ ] Guards at gates (settlements have no walls or gates yet).
+- [x] **Walls, gates and gate guards.** Towns and capitals (core `Layout::walls`): a ring wall
+      4 blocks outside the buildings, a gate wherever a radial street or an arriving road
+      crosses it, towers beside each gate and every ~30 blocks. Built per chunk on the terrain by
+      `WallPiece` (stone bricks with moss and cracks, battlements, chiseled lintels over gates).
+      Gate guards are residents (`NpcId.plot >= GATE_PLOT`: two per capital gate, one per town
+      gate) who keep their post day and night. **Verified in game:** a capital's wall, towers and
+      a gate; guards walking to their posts.
 - [x] **Phase 9 quests.** Core `rpg/quest`: `Quest` = giver + `Objective` (Gather, Hunt — optionally
       near a place, Clear a bandit camp, Deliver a letter to a resident of another settlement,
       Explore a POI, Practice a skill) + `Reward` (coins priced from the objective's worth ×

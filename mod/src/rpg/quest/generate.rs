@@ -175,8 +175,11 @@ fn make(
             // Lords write to other lords; innkeepers to innkeepers, if there is one.
             let to_s = *rng.pick(&others)?;
             let to_layout = index.layout(to_s.id)?;
-            let people: Vec<Npc> =
-                npc::residents(plan, to_layout).into_iter().filter_map(|id| npc::npc(plan, to_layout, id)).collect();
+            let people: Vec<Npc> = npc::residents(plan, to_layout)
+                .into_iter()
+                .filter(|id| !id.is_gate_guard())
+                .filter_map(|id| npc::npc(plan, to_layout, id))
+                .collect();
             let fitting: Vec<&Npc> = people.iter().filter(|n| n.profession == giver.profession).collect();
             let to = if !fitting.is_empty() && matches!(giver.profession, Profession::Lord | Profession::Innkeeper | Profession::Merchant | Profession::Priest) {
                 *rng.pick(&fitting)?

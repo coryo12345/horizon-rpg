@@ -591,7 +591,7 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
             for s in realm.plan.settlements.iter().filter(|s| dist(s.center, here) < s.radius as f64 + reach) {
                 let Some(layout) = realm.index.layout(s.id) else { continue };
                 for id in core::residents(&realm.plan, layout) {
-                    let near = layout.plots.get(id.plot as usize).is_some_and(|plot| dist(plot.door(), here) < reach);
+                    let near = core::post(layout, id).is_some_and(|p| dist(p, here) < reach);
                     let waiting = w.dead.get(&id).is_some_and(|d| day < *d);
                     if near && !waiting && !pop.0.contains(&id) && !wanted.contains(&id) {
                         wanted.push(id);
@@ -605,8 +605,7 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
     for id in wanted.into_iter().take(SPAWNS_PER_PASS) {
         let Some(layout) = realm.index.layout(id.settlement) else { continue };
         let Some(npc) = core::npc(&realm.plan, layout, id) else { continue };
-        let Some(plot) = layout.plots.get(id.plot as usize) else { continue };
-        let front = plot.front();
+        let Some(front) = core::post(layout, id) else { continue };
         if !level.is_loaded(host, [front[0], 64, front[1]]) {
             continue;
         }

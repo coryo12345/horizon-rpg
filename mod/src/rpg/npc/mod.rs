@@ -24,10 +24,28 @@ pub struct NpcId {
 /// The `settlement` of a traveller's id: they belong to a road (`plot` is the road).
 pub const TRAVELLER: u16 = u16::MAX;
 
+/// Plot ids from here on are a settlement's gates (gate `plot - GATE_PLOT`); their residents
+/// are the guards posted there.
+pub const GATE_PLOT: u16 = 60_000;
+
 impl NpcId {
     pub const fn is_traveller(&self) -> bool {
         self.settlement == TRAVELLER
     }
+
+    /// A guard posted at a gate (slot 0 or 1: which side).
+    pub const fn is_gate_guard(&self) -> bool {
+        !self.is_traveller() && self.plot >= GATE_PLOT
+    }
+}
+
+/// Where a resident lives or stands: their home's front step, or a gate guard's post.
+pub fn post(layout: &Layout, id: NpcId) -> Option<[i32; 2]> {
+    if id.is_gate_guard() {
+        let gate = layout.walls.as_ref()?.gates.get((id.plot - GATE_PLOT) as usize)?;
+        return gate.posts.get(id.slot as usize).copied();
+    }
+    layout.plots.get(id.plot as usize).map(Plot::front)
 }
 
 impl Codec for NpcId {
@@ -184,16 +202,25 @@ pub fn residents_of(plot: &Plot, kind: SettlementKind) -> Vec<Profession> {
     }
 }
 
-/// Every resident of a settlement.
+/// Every resident of a settlement, gate guards included.
 pub fn residents(plan: &WorldPlan, layout: &Layout) -> Vec<NpcId> {
     let Some(s) = plan.settlement(layout.settlement) else { return Vec::new() };
-    layout
+    let mut out: Vec<NpcId> = layout
         .plots
         .iter()
         .flat_map(|p| {
             (0..residents_of(p, s.kind).len()).map(move |slot| NpcId { settlement: layout.settlement, plot: p.id, slot: slot as u8 })
         })
-        .collect()
+        .collect();
+    if let Some(w) = &layout.walls {
+        let per_gate = if s.kind == SettlementKind::Capital { 2 } else { 1 };
+        for i in 0..w.gates.len() {
+            for slot in 0..per_gate {
+                out.push(NpcId { settlement: layout.settlement, plot: GATE_PLOT + i as u16, slot });
+            }
+        }
+    }
+    out
 }
 
 /// What travellers on a road are: merchants, patrols and pilgrims.
@@ -239,8 +266,16 @@ pub fn traveller(plan: &WorldPlan, id: NpcId) -> Option<Npc> {
 pub fn npc(plan: &WorldPlan, layout: &Layout, id: NpcId) -> Option<Npc> {
     let s = plan.settlement(id.settlement)?;
     let k = plan.kingdom(s.kingdom)?;
-    let plot = layout.plots.get(id.plot as usize)?;
-    let profession = *residents_of(plot, s.kind).get(id.slot as usize)?;
+    if id.is_gate_guard() {
+        post(layout, id)?;
+    }
+    let profession = if id.is_gate_guard() {
+        Profession::Guard
+    } else {
+        *residents_of(layout.plots.get(id.plot as usize)?, s.kind).get(id.slot as usize)?
+    };
+    // Where they live and work (a gate guard's "plot" is their gate).
+    let home_at = post(layout, id)?;
     let seed = combine(plan.seed, hash_str(&format!("npc/{}/{}/{}", id.settlement, id.plot, id.slot)));
     let mut rng = Rng::new(seed);
     let lang = k.language();
@@ -259,9 +294,9 @@ pub fn npc(plan: &WorldPlan, layout: &Layout, id: NpcId) -> Option<Npc> {
             .plots
             .iter()
             .filter(|p| p.spec.function == Function::Farm)
-            .min_by(|a, b| dist(a.center, plot.center).total_cmp(&dist(b.center, plot.center)))
+            .min_by(|a, b| dist(a.center, home_at).total_cmp(&dist(b.center, home_at)))
             .map(|p| p.id),
-        _ => Some(plot.id),
+        _ => Some(id.plot),
     };
     let tags = vec![
         format!("profession:{}", profession.name()),
@@ -270,7 +305,7 @@ pub fn npc(plan: &WorldPlan, layout: &Layout, id: NpcId) -> Option<Npc> {
         format!("trait:{}", first.name()),
         format!("trait:{}", second.name()),
     ];
-    Some(Npc { id, name, family, profession, traits: [first, second], home: plot.id, work, seed, tags })
+    Some(Npc { id, name, family, profession, traits: [first, second], home: id.plot, work, seed, tags })
 }
 
 #[cfg(test)]

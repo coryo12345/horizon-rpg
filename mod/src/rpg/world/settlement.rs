@@ -56,6 +56,138 @@ pub struct Layout {
     pub plots: Vec<Plot>,
     /// Footpaths from doors to their street.
     pub paths: Vec<[i32; 2]>,
+    /// Towns and capitals are walled.
+    pub walls: Option<Walls>,
+}
+
+/// A gate in a settlement's wall, where a street or road leaves.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gate {
+    /// The middle of the opening.
+    pub at: [i32; 2],
+    /// Direction from the centre, in radians.
+    pub angle: f64,
+    /// Half the opening's width, in blocks.
+    pub half: f64,
+    /// Where its guards stand: inside the wall, beside the way through.
+    pub posts: [[i32; 2]; 2],
+}
+
+/// What a wall column is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WallPart {
+    Wall,
+    Tower,
+    /// Over a gate: open below, a lintel above.
+    Arch,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WallColumn {
+    pub x: i32,
+    pub z: i32,
+    pub part: WallPart,
+}
+
+/// A ring wall with gates and towers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Walls {
+    pub center: [i32; 2],
+    pub radius: f64,
+    pub gates: Vec<Gate>,
+    /// Tower centres.
+    pub towers: Vec<[i32; 2]>,
+}
+
+impl Walls {
+    fn gate_at(&self, a: f64) -> Option<&Gate> {
+        self.gates.iter().find(|g| {
+            let d = (a - g.angle).rem_euclid(TAU);
+            d.min(TAU - d) * self.radius <= g.half
+        })
+    }
+
+    /// Every column of the wall, two blocks thick, with its towers and arches.
+    pub fn columns(&self) -> Vec<WallColumn> {
+        let n = (self.radius * TAU / 1.5).ceil() as usize;
+        let mut ring: Vec<[i32; 2]> = (0..=n)
+            .map(|i| {
+                let a = i as f64 / n as f64 * TAU;
+                [self.center[0] + (a.cos() * self.radius).round() as i32, self.center[1] + (a.sin() * self.radius).round() as i32]
+            })
+            .collect();
+        ring.dedup();
+        let mut out: std::collections::HashMap<[i32; 2], WallPart> = std::collections::HashMap::new();
+        rasterize(&ring, 2, |x, z, _| {
+            let a = angle(self.center, [x, z]);
+            let part = if self.gate_at(a).is_some() { WallPart::Arch } else { WallPart::Wall };
+            out.insert([x, z], part);
+        });
+        for t in &self.towers {
+            for dz in -2..=2 {
+                for dx in -2..=2 {
+                    if dx * dx + dz * dz <= 5 {
+                        out.insert([t[0] + dx, t[1] + dz], WallPart::Tower);
+                    }
+                }
+            }
+        }
+        let mut cols: Vec<WallColumn> = out.into_iter().map(|([x, z], part)| WallColumn { x, z, part }).collect();
+        cols.sort_by_key(|c| (c.z, c.x));
+        cols
+    }
+}
+
+/// Walls for a town or capital: a ring just outside the buildings, a gate wherever a street or
+/// an arriving road crosses it, towers beside each gate and along the ring.
+fn walls(plan: &WorldPlan, s: &Settlement, streets: &[Street], radial: usize) -> Option<Walls> {
+    if !matches!(s.kind, SettlementKind::Capital | SettlementKind::Town) {
+        return None;
+    }
+    let c = s.center;
+    let radius = s.radius as f64 + 4.0;
+    let half = if s.kind == SettlementKind::Capital { 4.0 } else { 3.0 };
+    let mut angles: Vec<f64> = streets.iter().take(radial).filter_map(|st| st.path.last()).map(|p| angle(c, *p)).collect();
+    for p in arrivals(plan, s, radius) {
+        angles.push(angle(c, p));
+    }
+    angles.sort_by(f64::total_cmp);
+    let mut gates: Vec<Gate> = Vec::new();
+    for a in angles {
+        if gates.iter().any(|g| {
+            let d = (a - g.angle).rem_euclid(TAU);
+            d.min(TAU - d) * radius < half * 2.0 + 6.0
+        }) {
+            continue;
+        }
+        let at = [c[0] + (a.cos() * radius).round() as i32, c[1] + (a.sin() * radius).round() as i32];
+        // Posts: three blocks inside, either side of the opening.
+        let inner = radius - 3.0;
+        let side = (half + 1.5) / inner;
+        let post = |da: f64| [c[0] + ((a + da).cos() * inner).round() as i32, c[1] + ((a + da).sin() * inner).round() as i32];
+        gates.push(Gate { at, angle: a, half, posts: [post(-side), post(side)] });
+    }
+    let mut towers = Vec::new();
+    for g in &gates {
+        for da in [-1.0, 1.0] {
+            let a = g.angle + da * (g.half + 2.5) / radius;
+            towers.push([c[0] + (a.cos() * radius).round() as i32, c[1] + (a.sin() * radius).round() as i32]);
+        }
+    }
+    let spacing = if s.kind == SettlementKind::Capital { 36.0 } else { 30.0 };
+    let n = (radius * TAU / spacing).round() as usize;
+    for i in 0..n {
+        let a = i as f64 / n as f64 * TAU;
+        let p = [c[0] + (a.cos() * radius).round() as i32, c[1] + (a.sin() * radius).round() as i32];
+        let near_gate = gates.iter().any(|g| {
+            let d = (a - g.angle).rem_euclid(TAU);
+            d.min(TAU - d) * radius < g.half + 8.0
+        });
+        if !near_gate && towers.iter().all(|t: &[i32; 2]| dist(*t, p) > 12.0) {
+            towers.push(p);
+        }
+    }
+    Some(Walls { center: c, radius, gates, towers })
 }
 
 /// The plaza's radius at the centre.
@@ -392,7 +524,8 @@ pub fn layout(plan: &WorldPlan, id: u16) -> Option<Layout> {
         };
         try_place(function, cand.at, cand.n, cand.half, &mut rng, &mut taken, &mut plots, &mut paths);
     }
-    Some(Layout { settlement: id, streets, plots, paths })
+    let walls = walls(plan, s, &streets, exits.len());
+    Some(Layout { settlement: id, streets, plots, paths, walls })
 }
 
 #[cfg(test)]
@@ -431,6 +564,47 @@ mod tests {
                 assert!(has(Function::Tavern), "the starter village has a tavern");
             }
         }
+    }
+
+    #[test]
+    fn towns_are_walled_with_gates_where_streets_leave() {
+        let plan = plan(11, &mut FakeTerrain { seed: 11 }, &PlanConfig::default());
+        let mut walled = 0;
+        for s in &plan.settlements {
+            let l = layout(&plan, s.id).unwrap();
+            let Some(w) = &l.walls else {
+                assert!(matches!(s.kind, SettlementKind::Village | SettlementKind::Hamlet));
+                continue;
+            };
+            walled += 1;
+            assert!(!w.gates.is_empty());
+            let cols = w.columns();
+            assert!(cols.iter().any(|c| c.part == WallPart::Arch) && cols.iter().any(|c| c.part == WallPart::Tower));
+            // The wall stays clear of every building.
+            for p in &l.plots {
+                let [ex, ez] = p.spec.half_extents();
+                assert!(
+                    !cols.iter().any(|c| (c.x - p.center[0]).abs() <= ex && (c.z - p.center[1]).abs() <= ez),
+                    "wall through a building in {}",
+                    s.name
+                );
+            }
+            // Every radial street leaves through a gate.
+            for st in l.streets.iter().filter(|st| st.path.first() != st.path.last()) {
+                let end = *st.path.last().unwrap();
+                if dist(end, s.center) < s.radius as f64 * 0.8 {
+                    continue;
+                }
+                let a = angle(s.center, end);
+                assert!(w.gate_at(a).is_some() || w.gates.iter().any(|g| { let d = (a - g.angle).rem_euclid(TAU); d.min(TAU - d) * w.radius < 12.0 }), "street without a gate in {}", s.name);
+            }
+            for g in &w.gates {
+                for p in g.posts {
+                    assert!(dist(p, s.center) < w.radius);
+                }
+            }
+        }
+        assert!(walled >= 3);
     }
 
     #[test]

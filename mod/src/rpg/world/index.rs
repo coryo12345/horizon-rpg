@@ -26,6 +26,7 @@ pub enum Anchor {
 #[derive(Debug, Default)]
 pub struct PlanIndex {
     roads: HashMap<[i32; 2], Vec<RoadColumn>>,
+    walls: HashMap<[i32; 2], Vec<super::settlement::WallColumn>>,
     anchors: HashMap<[i32; 2], Vec<Anchor>>,
     layouts: HashMap<u16, Layout>,
 }
@@ -98,6 +99,11 @@ impl PlanIndex {
             for plot in &layout.plots {
                 index.anchors.entry(chunk_of(plot.center[0], plot.center[1])).or_default().push(Anchor::Building(s.id, plot.id));
             }
+            if let Some(w) = &layout.walls {
+                for col in w.columns() {
+                    index.walls.entry(chunk_of(col.x, col.z)).or_default().push(col);
+                }
+            }
             index.layouts.insert(s.id, layout);
         }
         for (_, col) in best {
@@ -122,6 +128,11 @@ impl PlanIndex {
 
     pub fn roads_in(&self, chunk: [i32; 2]) -> &[RoadColumn] {
         self.roads.get(&chunk).map_or(&[], Vec::as_slice)
+    }
+
+    /// The settlement wall columns in a chunk.
+    pub fn walls_in(&self, chunk: [i32; 2]) -> &[super::settlement::WallColumn] {
+        self.walls.get(&chunk).map_or(&[], Vec::as_slice)
     }
 
     pub fn anchors_in(&self, chunk: [i32; 2]) -> &[Anchor] {

@@ -173,6 +173,10 @@ impl StructureType for RealmType {
         if !roads.is_empty() {
             pieces.push(Arc::new(RoadPiece::new(key, roads.to_vec(), ctx.min_y(), ctx.max_y())));
         }
+        let walls = realm.index.walls_in(key);
+        if !walls.is_empty() {
+            pieces.push(Arc::new(WallPiece { chunk: key, columns: walls.to_vec(), min_y: ctx.min_y(), max_y: ctx.max_y(), states: States::default() }));
+        }
         for &anchor in realm.index.anchors_in(key) {
             let Some(feature) = placement::feature(&realm.plan, &realm.index, anchor) else { continue };
             let at = match anchor {
@@ -213,6 +217,7 @@ impl StructureType for RealmType {
         match get_int(tag, "k")? {
             0 => Ok(Arc::new(RoadPiece::load(tag)?)),
             1 => Ok(Arc::new(FeaturePiece::load(tag)?)),
+            2 => Ok(Arc::new(WallPiece::load(tag)?)),
             other => Err(StructureError(format!("unknown realm piece kind {other}"))),
         }
     }
@@ -627,5 +632,116 @@ pub fn clear_road_trees(host: &mut dyn mod_api::ServerHost, level: mod_api::Leve
                 let _ = level.set_block(host, [*x, y, *z], air, mod_api::BlockUpdateFlags::CLIENTS);
             }
         }
+    }
+}
+
+// ---- settlement walls ----
+
+/// One chunk's share of a settlement wall, built on the ground as it is (like roads).
+#[derive(Debug)]
+struct WallPiece {
+    chunk: [i32; 2],
+    columns: Vec<crate::rpg::world::settlement::WallColumn>,
+    min_y: i32,
+    max_y: i32,
+    states: States,
+}
+
+impl WallPiece {
+    fn load(tag: &Compound) -> Result<Self, StructureError> {
+        use crate::rpg::world::settlement::{WallColumn, WallPart};
+        let chunk = [get_int(tag, "cx")?, get_int(tag, "cz")?];
+        let columns = get_ints(tag, "cols")?
+            .chunks_exact(2)
+            .map(|c| WallColumn {
+                x: chunk[0] * 16 + (c[0] & 15),
+                z: chunk[1] * 16 + (c[0] >> 4 & 15),
+                part: match c[1] {
+                    1 => WallPart::Tower,
+                    2 => WallPart::Arch,
+                    _ => WallPart::Wall,
+                },
+            })
+            .collect();
+        Ok(Self { chunk, columns, min_y: get_int(tag, "y0")?, max_y: get_int(tag, "y1")?, states: States::default() })
+    }
+}
+
+const WALL_STONE: [&str; 3] = ["minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks"];
+
+impl StructurePiece for WallPiece {
+    fn bounding_box(&self) -> BoundingBox {
+        let (x, z) = (self.chunk[0] * 16, self.chunk[1] * 16);
+        BoundingBox::new([x, self.min_y, z], [x + 15, self.max_y, z + 15])
+    }
+
+    fn post_process(&self, ctx: &mut dyn PieceContext) -> Result<(), StructureError> {
+        use crate::rpg::world::settlement::WallPart;
+        let wanted = WALL_STONE.iter().copied().chain(["minecraft:air", "minecraft:chiseled_stone_bricks", "minecraft:lantern[hanging=false]"]);
+        let states = self.states.resolve_all(&*ctx, wanted);
+        let state = |s: &'static str| states.get(s).copied();
+        let air = state("minecraft:air");
+        for col in &self.columns {
+            let Some(top) = ctx.height(HeightmapType::WorldSurfaceWg, col.x, col.z) else { continue };
+            let ground = top - 1;
+            let h = (col.x.wrapping_mul(73_856_093) ^ col.z.wrapping_mul(19_349_663)).unsigned_abs();
+            let stone = state(WALL_STONE[if h % 7 == 0 { 1 } else if h % 11 == 0 { 2 } else { 0 }]);
+            let merlon = (col.x + col.z).rem_euclid(2) == 0;
+            let (height, open) = match col.part {
+                WallPart::Wall => (5, 0),
+                WallPart::Tower => (8, 0),
+                WallPart::Arch => (6, 4),
+            };
+            for y in 0..=height {
+                let p = [col.x, ground + y, col.z];
+                if y >= 1 && y <= open {
+                    if let Some(a) = air {
+                        ctx.set_block(p, a);
+                    }
+                } else if let Some(s) = if col.part == WallPart::Arch && y == open + 1 { state("minecraft:chiseled_stone_bricks") } else { stone } {
+                    ctx.set_block(p, s);
+                }
+            }
+            // Battlements: every other block along the top.
+            if merlon && let Some(s) = stone {
+                ctx.set_block([col.x, ground + height + 1, col.z], s);
+            }
+            // Clear anything standing in an opening above it (trees, grass).
+            if col.part != WallPart::Arch
+                && let Some(a) = air
+            {
+                for y in height + 2..height + 4 {
+                    if let Some(b) = ctx.block([col.x, ground + y, col.z])
+                        && !ctx.is_air(b)
+                        && !ctx.solid_render(b)
+                    {
+                        ctx.set_block([col.x, ground + y, col.z], a);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn add_additional_save_data(&self, tag: &mut Compound) {
+        use crate::rpg::world::settlement::WallPart;
+        tag.insert("k".into(), Tag::Int(2));
+        tag.insert("cx".into(), Tag::Int(self.chunk[0]));
+        tag.insert("cz".into(), Tag::Int(self.chunk[1]));
+        tag.insert("y0".into(), Tag::Int(self.min_y));
+        tag.insert("y1".into(), Tag::Int(self.max_y));
+        let packed: Vec<i32> = self
+            .columns
+            .iter()
+            .flat_map(|c| {
+                let part = match c.part {
+                    WallPart::Wall => 0,
+                    WallPart::Tower => 1,
+                    WallPart::Arch => 2,
+                };
+                [(c.x & 15) | ((c.z & 15) << 4), part]
+            })
+            .collect();
+        tag.insert("cols".into(), Tag::IntArray(packed));
     }
 }
