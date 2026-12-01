@@ -235,7 +235,7 @@ impl AffixKind {
     }
 
     /// The value at item level `level`, before the roll's ±20%.
-    fn magnitude(self, level: u32) -> f32 {
+    pub fn magnitude(self, level: u32) -> f32 {
         let l = level.clamp(1, 60) as f32;
         match self {
             AffixKind::Damage => 0.5 + l * 0.06,

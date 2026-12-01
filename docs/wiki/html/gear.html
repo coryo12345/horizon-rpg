@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gear and Loot — Horizon RPG wiki</title><link rel="stylesheet" href="style.css"></head>
+<body><nav><div class="brand">Horizon RPG</div><a href="index.html">Horizon RPG</a><a href="getting-started.html">Getting Started</a><a href="skills.html">Skills</a><a href="abilities.html">Abilities</a><a href="magic.html">Magic</a><a href="gear.html" class="here">Gear and Loot</a><a href="items.html">Items and Crafting</a><a href="economy.html">Coins and Trading</a><a href="quests.html">Quests</a><a href="world.html">The Realm</a><a href="adventure.html">Delves, Bosses and Trials</a><a href="npcs.html">People</a><a href="commands.html">Commands and Settings</a></nav><main>
+<h1>Gear and Loot</h1>
+<p class="note">Generated from the mod's data by <code>core-tests/examples/wiki.rs</code>. Don't edit by hand: change the code or the generator and re-run it.</p>
+<p>Gear drops from monsters (rarely), bosses (always rare or better), shrine trials and some quests. Each piece has a <strong>rarity</strong>, an <strong>item level</strong> (higher further from the world's centre) and <strong>affixes</strong> that add stats. Its name comes from its affixes ("Keen Iron Sword of the Bear"); legendaries also get a title.</p>
+<h2 id="rarities">Rarities</h2>
+<table>
+<tr><th>Rarity</th><th>Affixes</th></tr>
+<tr><td>Common</td><td>0</td></tr>
+<tr><td>Uncommon</td><td>1</td></tr>
+<tr><td>Rare</td><td>2</td></tr>
+<tr><td>Epic</td><td>3</td></tr>
+<tr><td>Legendary</td><td>4</td></tr>
+</table>
+<h2 id="affixes">Affixes</h2>
+<p>Values roll within about ±20% of these (rarer gear rolls higher).</p>
+<table>
+<tr><th>Affix</th><th>Item level 10</th><th>Item level 30</th><th>Item level 50</th></tr>
+<tr><td>Damage</td><td>+1.1 Attack Damage</td><td>+2.3 Attack Damage</td><td>+3.5 Attack Damage</td></tr>
+<tr><td>Attack speed</td><td>+6% Attack Speed</td><td>+10% Attack Speed</td><td>+14% Attack Speed</td></tr>
+<tr><td>Armour</td><td>+0.9 Armor</td><td>+1.7 Armor</td><td>+2.5 Armor</td></tr>
+<tr><td>Health</td><td>+1.8 Max Health</td><td>+3.4 Max Health</td><td>+5.0 Max Health</td></tr>
+<tr><td>Movement speed</td><td>+3% Movement Speed</td><td>+4% Movement Speed</td><td>+6% Movement Speed</td></tr>
+<tr><td>Knockback resistance</td><td>+7% Knockback Resistance</td><td>+11% Knockback Resistance</td><td>+15% Knockback Resistance</td></tr>
+<tr><td>Luck</td><td>+0.8 Luck</td><td>+1.4 Luck</td><td>+2.0 Luck</td></tr>
+<tr><td>Spell power</td><td>+9% Spell Power</td><td>+17% Spell Power</td><td>+25% Spell Power</td></tr>
+<tr><td>Max mana</td><td>+16 Max Mana</td><td>+32 Max Mana</td><td>+48 Max Mana</td></tr>
+<tr><td>Mana regeneration</td><td>+12% Mana Regeneration</td><td>+20% Mana Regeneration</td><td>+28% Mana Regeneration</td></tr>
+<tr><td>Skill XP</td><td>+4% Skill XP</td><td>+8% Skill XP</td><td>+10% Skill XP</td></tr>
+</table>
+<p>Spell power, mana, mana regeneration and skill XP are the mod's own stats: they count while the piece is worn (armour) or held (weapons, wands and staves).</p>
+<h2 id="bases">Bases</h2>
+<table>
+<tr><th>Item</th><th>Kind</th><th>Slot</th><th>Base stats</th><th>From item level</th></tr>
+<tr><td>Stone Sword</td><td>melee weapon</td><td>MainHand</td><td>+4 damage, -2.4 speed</td><td>1</td></tr>
+<tr><td>Iron Sword</td><td>melee weapon</td><td>MainHand</td><td>+5 damage, -2.4 speed</td><td>10</td></tr>
+<tr><td>Diamond Sword</td><td>melee weapon</td><td>MainHand</td><td>+6 damage, -2.4 speed</td><td>25</td></tr>
+<tr><td>Netherite Sword</td><td>melee weapon</td><td>MainHand</td><td>+7 damage, -2.4 speed</td><td>40</td></tr>
+<tr><td>Iron Axe</td><td>melee weapon</td><td>MainHand</td><td>+8 damage, -3.1 speed</td><td>10</td></tr>
+<tr><td>Diamond Axe</td><td>melee weapon</td><td>MainHand</td><td>+8 damage, -3 speed</td><td>25</td></tr>
+<tr><td>Bow</td><td>ranged weapon</td><td>MainHand</td><td>as vanilla</td><td>1</td></tr>
+<tr><td>Crossbow</td><td>ranged weapon</td><td>MainHand</td><td>as vanilla</td><td>10</td></tr>
+<tr><td>Wand</td><td>spell focus</td><td>MainHand</td><td>+1 damage, -2 speed</td><td>1</td></tr>
+<tr><td>Staff</td><td>spell focus</td><td>MainHand</td><td>+3 damage, -3 speed</td><td>15</td></tr>
+<tr><td>Leather Cap</td><td>armour</td><td>Head</td><td>1 armour</td><td>1</td></tr>
+<tr><td>Leather Tunic</td><td>armour</td><td>Chest</td><td>3 armour</td><td>1</td></tr>
+<tr><td>Leather Trousers</td><td>armour</td><td>Legs</td><td>2 armour</td><td>1</td></tr>
+<tr><td>Leather Boots</td><td>armour</td><td>Feet</td><td>1 armour</td><td>1</td></tr>
+<tr><td>Chain Coif</td><td>armour</td><td>Head</td><td>2 armour</td><td>8</td></tr>
+<tr><td>Chain Hauberk</td><td>armour</td><td>Chest</td><td>5 armour</td><td>8</td></tr>
+<tr><td>Iron Helmet</td><td>armour</td><td>Head</td><td>2 armour</td><td>12</td></tr>
+<tr><td>Iron Chestplate</td><td>armour</td><td>Chest</td><td>6 armour</td><td>12</td></tr>
+<tr><td>Iron Greaves</td><td>armour</td><td>Legs</td><td>5 armour</td><td>12</td></tr>
+<tr><td>Iron Boots</td><td>armour</td><td>Feet</td><td>2 armour</td><td>12</td></tr>
+<tr><td>Diamond Helm</td><td>armour</td><td>Head</td><td>3 armour, 2 toughness</td><td>30</td></tr>
+<tr><td>Diamond Breastplate</td><td>armour</td><td>Chest</td><td>8 armour, 2 toughness</td><td>30</td></tr>
+<tr><td>Diamond Greaves</td><td>armour</td><td>Legs</td><td>6 armour, 2 toughness</td><td>30</td></tr>
+<tr><td>Diamond Boots</td><td>armour</td><td>Feet</td><td>3 armour, 2 toughness</td><td>30</td></tr>
+</table>
+</main></body></html>

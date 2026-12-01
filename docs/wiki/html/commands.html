@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Commands and Settings — Horizon RPG wiki</title><link rel="stylesheet" href="style.css"></head>
+<body><nav><div class="brand">Horizon RPG</div><a href="index.html">Horizon RPG</a><a href="getting-started.html">Getting Started</a><a href="skills.html">Skills</a><a href="abilities.html">Abilities</a><a href="magic.html">Magic</a><a href="gear.html">Gear and Loot</a><a href="items.html">Items and Crafting</a><a href="economy.html">Coins and Trading</a><a href="quests.html">Quests</a><a href="world.html">The Realm</a><a href="adventure.html">Delves, Bosses and Trials</a><a href="npcs.html">People</a><a href="commands.html" class="here">Commands and Settings</a></nav><main>
+<h1>Commands and Settings</h1>
+<p class="note">Generated from the mod's data by <code>core-tests/examples/wiki.rs</code>. Don't edit by hand: change the code or the generator and re-run it.</p>
+<h2 id="commands">Commands</h2>
+<table>
+<tr><th>Command</th><th>Who</th><th>Does</th></tr>
+<tr><td><code>/rpg</code></td><td>anyone</td><td>help</td></tr>
+<tr><td><code>/rpg skills [player]</code></td><td>anyone</td><td>skill levels</td></tr>
+<tr><td><code>/rpg popups &lt;true</td><td>false&gt;<code></td><td>anyone</td><td>XP popups on the action bar</td></tr>
+<tr><td><code>/rpg bar &lt;slot&gt; &lt;ability</td><td>spell:key</td><td>none&gt;<code></td><td>anyone</td><td>set an ability bar slot (or use the <code>L</code> screen)</td></tr>
+<tr><td><code>/rpg realm [place]</code></td><td>anyone</td><td>kingdoms and nearby settlements, or the nearest places of a kind (shrine, delve, inn, ...)</td></tr>
+<tr><td><code>/rpg delve</code></td><td>anyone</td><td>the nearest delve, its boss and where it waits</td></tr>
+<tr><td><code>/rpg npcs</code></td><td>anyone</td><td>residents nearby and where they're heading</td></tr>
+<tr><td><code>/rpg setlevel &lt;player&gt; &lt;skill&gt; &lt;level&gt;</code></td><td>operator</td><td>set a skill's level</td></tr>
+<tr><td><code>/rpg addxp &lt;player&gt; &lt;skill&gt; &lt;amount&gt;</code></td><td>operator</td><td>add skill XP</td></tr>
+<tr><td><code>/rpg resetcooldowns [player]</code></td><td>operator</td><td>clear ability cooldowns</td></tr>
+<tr><td><code>/rpg tome &lt;spell&gt; [tier]</code></td><td>operator</td><td>a spell tome</td></tr>
+<tr><td><code>/rpg mana [player]</code></td><td>operator</td><td>refill mana</td></tr>
+<tr><td><code>/rpg gear [rarity] [level]</code></td><td>operator</td><td>a random piece of gear</td></tr>
+</table>
+<p>Spell keys for <code>/rpg bar</code> and <code>/rpg tome</code>: <code>firebolt</code>, <code>fireball</code>, <code>flame_wave</code>, <code>ice_shard</code>, <code>frost_nova</code>, <code>gust</code>, <code>chain_lightning</code>, <code>heal</code>, <code>entangle</code>, <code>blink</code>, <code>mana_shield</code>, <code>life_drain</code>, <code>wither_bolt</code>, <code>smite</code>, <code>sanctuary</code>. Ability keys: <code>leap</code>, <code>dash</code>, <code>super_breaker</code>, <code>tree_feller</code>, <code>giga_drill</code>, <code>bountiful_harvest</code>, <code>blade_flurry</code>, <code>skull_splitter</code>, <code>volley</code>, <code>berserk</code>, <code>shield_wall</code>.</p>
+<h2 id="server-settings">Server settings</h2>
+<p>Each world has <code>serverconfig/rpg-server.toml</code> (in single player, the instance's <code>config/rpg-server.toml</code>), written on first start and reloaded within a second of saving. The defaults:</p>
+<pre># Horizon RPG server settings (this world). Changes apply within a second of saving.
+
+# Multiplies all skill XP.
+xp_multiplier = 1.0
+# Multiplies the coins quests pay.
+quest_reward_multiplier = 1.0
+# Chance (0 to 1) a monster killed by a player drops a piece of gear.
+gear_drop_chance = 0.035
+# Multiplies the chance monsters drop spell tomes.
+tome_drop_multiplier = 1.0
+# Days before a cleared delve's boss and guards return.
+delve_reset_days = 3
+# Travellers (merchants, wardens, pilgrims) walk the roads.
+travellers = true
+# At most this many travellers near one player.
+travellers_near_player = 2
+# Residents move into their homes when a player comes this close (blocks).
+resident_reach = 80
+</pre>
+</main></body></html>

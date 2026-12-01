@@ -272,6 +272,11 @@ balance, server guide), settlement walls and gates.
       on the left; selecting one centres the map on it. A banner names the settlement or
       kingdom you enter ("Orialla, capital of the Principality of Oraena"). **Verified in game.**
 
+- [x] **Wiki** (`docs/wiki/*.md`, `docs/wiki/html/*.html`): 13 pages (getting started, skills
+      with XP tables and passives, abilities, magic, gear and affixes, items and recipes, coins
+      and prices, quests by profession, the realm, delves/bosses/trials, people, commands and
+      settings), generated from the core's data by `core-tests/examples/wiki.rs`.
+
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)

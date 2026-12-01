@@ -80,6 +80,17 @@ pub fn random_tome_of(rng: &mut Rng, school: School, max_tier: u8) -> (Spell, u8
     (spell, tier)
 }
 
+/// Chance that a creature a player kills drops a spell tome, by kind.
+pub fn tome_drop_chance(kind: &str) -> f64 {
+    match kind {
+        "minecraft:evoker" | "minecraft:witch" | "minecraft:illusioner" => 0.15,
+        "minecraft:wither_skeleton" | "minecraft:blaze" | "minecraft:enderman" => 0.04,
+        "minecraft:zombie" | "minecraft:skeleton" | "minecraft:spider" | "minecraft:creeper" | "minecraft:husk"
+        | "minecraft:stray" | "minecraft:drowned" | "minecraft:pillager" | "minecraft:vindicator" => 0.015,
+        _ => 0.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

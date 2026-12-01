@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Realm — Horizon RPG wiki</title><link rel="stylesheet" href="style.css"></head>
+<body><nav><div class="brand">Horizon RPG</div><a href="index.html">Horizon RPG</a><a href="getting-started.html">Getting Started</a><a href="skills.html">Skills</a><a href="abilities.html">Abilities</a><a href="magic.html">Magic</a><a href="gear.html">Gear and Loot</a><a href="items.html">Items and Crafting</a><a href="economy.html">Coins and Trading</a><a href="quests.html">Quests</a><a href="world.html" class="here">The Realm</a><a href="adventure.html">Delves, Bosses and Trials</a><a href="npcs.html">People</a><a href="commands.html">Commands and Settings</a></nav><main>
+<h1>The Realm</h1>
+<p class="note">Generated from the mod's data by <code>core-tests/examples/wiki.rs</code>. Don't edit by hand: change the code or the generator and re-run it.</p>
+<h2 id="the-realm">The realm</h2>
+<p>When a world is created, the mod plans a realm in a 3 km square around spawn: 3 to 5 kingdoms, each with its own language (names of people and places), colours, banner and temperament (militant, mercantile, pious, scholarly or agrarian). Each kingdom has a capital, towns, villages and hamlets on flat land, joined by roads. The land beyond the realm is ordinary Minecraft.</p>
+<h2 id="settlements">Settlements</h2>
+<table>
+<tr><th>Kind</th><th>Size (radius)</th><th>What you'll find</th></tr>
+<tr><td>Capital</td><td>88 blocks</td><td>a keep and its lord, temple, taverns, smithies, shops, barracks, a library, market stalls, two ring streets</td></tr>
+<tr><td>Town</td><td>52 blocks</td><td>temple, tavern, smithy, shop, houses, a ring street</td></tr>
+<tr><td>Village</td><td>30 blocks</td><td>a tavern (always in the starter village), smithy, houses, farms</td></tr>
+<tr><td>Hamlet</td><td>16 blocks</td><td>a few houses and farms</td></tr>
+</table>
+<p>Buildings are composed from parts in the kingdom's style (five palettes), with furnished interiors, signs and chests.</p>
+<h2 id="roads">Roads</h2>
+<p>Highways join capitals (wide, paved, lamp-lit), roads join towns, trails reach villages and hamlets. Bridges cross water. Travellers walk them.</p>
+<h2 id="places-along-the-roads">Places along the roads</h2>
+<table>
+<tr><th>Place</th><th></th></tr>
+<tr><td>Waystone</td><td>a standing stone</td></tr>
+<tr><td>Inn</td><td>a named roadside inn</td></tr>
+<tr><td>Signpost</td><td>names where the road leads</td></tr>
+<tr><td>Watchtower</td><td>guards a border</td></tr>
+<tr><td>Bandit camp</td><td>pillagers and loot; quests send you to clear them</td></tr>
+<tr><td>Merchant camp</td><td>traders resting with their llamas</td></tr>
+<tr><td>Shrine</td><td>start a trial at its altar (see <a href="adventure.html">Adventure</a>)</td></tr>
+<tr><td>Ruin</td><td>old stones to poke around</td></tr>
+<tr><td>Well</td><td>a well</td></tr>
+<tr><td>Farmstead</td><td>a lone farm</td></tr>
+<tr><td>Delve</td><td>a delve: a dungeon with a boss (see <a href="adventure.html">Adventure</a>)</td></tr>
+</table>
+<h2 id="the-map">The map</h2>
+<p><code>M</code> (or <code>J</code>) opens the Map &amp; Journal. The map shows land you've explored (tinted by kingdom), water, roads, settlements (capitals are always shown), places you've seen, quest markers and you. Scroll or use +/- to zoom, drag to pan, hover for names. Entering a settlement or kingdom shows its name at the top of the screen. <code>/rpg realm</code> lists the kingdoms and what's near; <code>/rpg realm &lt;place&gt;</code> finds the nearest of a kind.</p>
+</main></body></html>

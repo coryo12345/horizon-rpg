@@ -57,6 +57,19 @@ pub enum Profession {
 }
 
 impl Profession {
+    pub const ALL: [Profession; 10] = [
+        Profession::Townsfolk,
+        Profession::Farmer,
+        Profession::Blacksmith,
+        Profession::Innkeeper,
+        Profession::Priest,
+        Profession::Merchant,
+        Profession::Stallkeeper,
+        Profession::Guard,
+        Profession::Scholar,
+        Profession::Lord,
+    ];
+
     pub const fn name(self) -> &'static str {
         match self {
             Profession::Townsfolk => "townsfolk",

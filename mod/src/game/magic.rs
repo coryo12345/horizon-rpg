@@ -112,23 +112,12 @@ fn consume(host: &mut dyn ServerHost, player: PlayerRef, hand: Hand) {
     }
 }
 
-/// Chance that a mob a player kills drops a tome, by kind.
-fn tome_chance(kind: &str) -> f64 {
-    match kind {
-        "minecraft:evoker" | "minecraft:witch" | "minecraft:illusioner" => 0.15,
-        "minecraft:wither_skeleton" | "minecraft:blaze" | "minecraft:enderman" => 0.04,
-        "minecraft:zombie" | "minecraft:skeleton" | "minecraft:spider" | "minecraft:creeper" | "minecraft:husk"
-        | "minecraft:stray" | "minecraft:drowned" | "minecraft:pillager" | "minecraft:vindicator" => 0.015,
-        _ => 0.0,
-    }
-}
-
 /// A mob a player killed may drop a tome.
 pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
     if event.player.is_none() || !event.recently_hit {
         return Flow::Continue;
     }
-    let chance = (tome_chance(event.kind) * super::config::get().tome_drop_multiplier).min(1.0);
+    let chance = (book::tome_drop_chance(event.kind) * super::config::get().tome_drop_multiplier).min(1.0);
     if chance <= 0.0 {
         return Flow::Continue;
     }

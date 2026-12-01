@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Coins and Trading — Horizon RPG wiki</title><link rel="stylesheet" href="style.css"></head>
+<body><nav><div class="brand">Horizon RPG</div><a href="index.html">Horizon RPG</a><a href="getting-started.html">Getting Started</a><a href="skills.html">Skills</a><a href="abilities.html">Abilities</a><a href="magic.html">Magic</a><a href="gear.html">Gear and Loot</a><a href="items.html">Items and Crafting</a><a href="economy.html" class="here">Coins and Trading</a><a href="quests.html">Quests</a><a href="world.html">The Realm</a><a href="adventure.html">Delves, Bosses and Trials</a><a href="npcs.html">People</a><a href="commands.html">Commands and Settings</a></nav><main>
+<h1>Coins and Trading</h1>
+<p class="note">Generated from the mod's data by <code>core-tests/examples/wiki.rs</code>. Don't edit by hand: change the code or the generator and re-run it.</p>
+<p>Coins are items (copper, silver, gold; 10 of each make one of the next), so they can be traded between players, stored in chests and lost on death. Quests pay coins; bosses drop them; shrine trials grant them.</p>
+<h2 id="shops">Shops</h2>
+<p>Right-click a trader and choose "Let's trade". Stock changes every day. Click a line to buy it (change is given), click one of your goods on the right to sell one, right-click to sell all. Traders pay 40% of an item's price when buying from you. Prices vary by kingdom: militant kingdoms pay more for weapons, pious ones for lore and magic, and so on.</p>
+<table>
+<tr><th>Trader</th><th>Sells</th><th>Buys</th></tr>
+<tr><td>Blacksmith</td><td>tool, weapon, armor, metal</td><td>ore, metal, gem, weapon, armor, tool</td></tr>
+<tr><td>Innkeeper</td><td>food</td><td>food, crop</td></tr>
+<tr><td>Merchant</td><td>misc, cloth, lore, magic, gem, tool</td><td>gem, cloth, monster, lore, misc, magic</td></tr>
+<tr><td>Stallkeeper</td><td>food, crop, cloth, wood</td><td>crop, food, wood, stone, cloth</td></tr>
+</table>
+<p>Travelling merchants on the roads trade too.</p>
+<h2 id="base-values">Base values</h2>
+<p>Before regional prices and the trader's mood.</p>
+<table>
+<tr><th>Item</th><th>Kind</th><th>Value</th></tr>
+<tr><td>Wheat</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Carrots</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Potatoes</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Beetroots</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Pumpkins</td><td>Crop</td><td>4c</td></tr>
+<tr><td>Melon slices</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Sugar cane</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Sweet berries</td><td>Crop</td><td>1c</td></tr>
+<tr><td>Apples</td><td>Food</td><td>2c</td></tr>
+<tr><td>Loaves of bread</td><td>Food</td><td>4c</td></tr>
+<tr><td>Cooked steaks</td><td>Food</td><td>6c</td></tr>
+<tr><td>Cooked porkchops</td><td>Food</td><td>6c</td></tr>
+<tr><td>Cooked chickens</td><td>Food</td><td>5c</td></tr>
+<tr><td>Cooked mutton</td><td>Food</td><td>5c</td></tr>
+<tr><td>Cooked cod</td><td>Food</td><td>4c</td></tr>
+<tr><td>Cooked salmon</td><td>Food</td><td>5c</td></tr>
+<tr><td>Raw cod</td><td>Food</td><td>2c</td></tr>
+<tr><td>Raw salmon</td><td>Food</td><td>3c</td></tr>
+<tr><td>Baked potatoes</td><td>Food</td><td>3c</td></tr>
+<tr><td>Pumpkin pies</td><td>Food</td><td>8c</td></tr>
+<tr><td>Cakes</td><td>Food</td><td>2s 5c</td></tr>
+<tr><td>Bowls of mushroom stew</td><td>Food</td><td>6c</td></tr>
+<tr><td>Honey bottles</td><td>Food</td><td>8c</td></tr>
+<tr><td>Eggs</td><td>Food</td><td>1c</td></tr>
+<tr><td>Buckets of milk</td><td>Food</td><td>8c</td></tr>
+<tr><td>Oak logs</td><td>Wood</td><td>2c</td></tr>
+<tr><td>Spruce logs</td><td>Wood</td><td>2c</td></tr>
+<tr><td>Birch logs</td><td>Wood</td><td>2c</td></tr>
+<tr><td>Oak planks</td><td>Wood</td><td>1c</td></tr>
+<tr><td>Sticks</td><td>Wood</td><td>1c</td></tr>
+<tr><td>Charcoal</td><td>Wood</td><td>2c</td></tr>
+<tr><td>Cobblestone</td><td>Stone</td><td>1c</td></tr>
+<tr><td>Stone bricks</td><td>Stone</td><td>2c</td></tr>
+<tr><td>Sand</td><td>Stone</td><td>1c</td></tr>
+<tr><td>Clay</td><td>Stone</td><td>1c</td></tr>
+<tr><td>Bricks</td><td>Stone</td><td>3c</td></tr>
+<tr><td>Glass</td><td>Stone</td><td>2c</td></tr>
+<tr><td>Flint</td><td>Stone</td><td>2c</td></tr>
+<tr><td>Coal</td><td>Ore</td><td>3c</td></tr>
+<tr><td>Raw iron</td><td>Ore</td><td>6c</td></tr>
+<tr><td>Raw copper</td><td>Ore</td><td>3c</td></tr>
+<tr><td>Raw gold</td><td>Ore</td><td>1s 2c</td></tr>
+<tr><td>Redstone dust</td><td>Ore</td><td>4c</td></tr>
+<tr><td>Lapis lazuli</td><td>Ore</td><td>6c</td></tr>
+<tr><td>Iron ingots</td><td>Metal</td><td>9c</td></tr>
+<tr><td>Copper ingots</td><td>Metal</td><td>4c</td></tr>
+<tr><td>Gold ingots</td><td>Metal</td><td>1s 8c</td></tr>
+<tr><td>Iron nuggets</td><td>Metal</td><td>1c</td></tr>
+<tr><td>Diamonds</td><td>Gem</td><td>1g 2s</td></tr>
+<tr><td>Emeralds</td><td>Gem</td><td>4s</td></tr>
+<tr><td>Amethyst shards</td><td>Gem</td><td>1s</td></tr>
+<tr><td>Nether quartz</td><td>Gem</td><td>6c</td></tr>
+<tr><td>Torches</td><td>Misc</td><td>1c</td></tr>
+<tr><td>Lanterns</td><td>Misc</td><td>1s 2c</td></tr>
+<tr><td>Candles</td><td>Misc</td><td>4c</td></tr>
+<tr><td>Buckets</td><td>Tool</td><td>2s 8c</td></tr>
+<tr><td>Shears</td><td>Tool</td><td>2s</td></tr>
+<tr><td>Fishing rods</td><td>Tool</td><td>1s</td></tr>
+<tr><td>Iron pickaxes</td><td>Tool</td><td>4s</td></tr>
+<tr><td>Iron axes</td><td>Tool</td><td>4s</td></tr>
+<tr><td>Iron shovels</td><td>Tool</td><td>1s 5c</td></tr>
+<tr><td>Iron hoes</td><td>Tool</td><td>2s 5c</td></tr>
+<tr><td>Stone pickaxes</td><td>Tool</td><td>6c</td></tr>
+<tr><td>Iron swords</td><td>Weapon</td><td>3s</td></tr>
+<tr><td>Bows</td><td>Weapon</td><td>1s 8c</td></tr>
+<tr><td>Crossbows</td><td>Weapon</td><td>3s</td></tr>
+<tr><td>Arrows</td><td>Weapon</td><td>1c</td></tr>
+<tr><td>Shields</td><td>Weapon</td><td>2s 5c</td></tr>
+<tr><td>Iron helmets</td><td>Armor</td><td>5s</td></tr>
+<tr><td>Iron chestplates</td><td>Armor</td><td>8s</td></tr>
+<tr><td>Iron leggings</td><td>Armor</td><td>7s</td></tr>
+<tr><td>Iron boots</td><td>Armor</td><td>4s</td></tr>
+<tr><td>Leather tunics</td><td>Armor</td><td>2s</td></tr>
+<tr><td>Leather</td><td>Cloth</td><td>4c</td></tr>
+<tr><td>White wool</td><td>Cloth</td><td>3c</td></tr>
+<tr><td>String</td><td>Cloth</td><td>1c</td></tr>
+<tr><td>Feathers</td><td>Cloth</td><td>1c</td></tr>
+<tr><td>Rabbit hides</td><td>Cloth</td><td>2c</td></tr>
+<tr><td>Paper</td><td>Lore</td><td>2c</td></tr>
+<tr><td>Books</td><td>Lore</td><td>8c</td></tr>
+<tr><td>Ink sacs</td><td>Lore</td><td>3c</td></tr>
+<tr><td>Blank journals</td><td>Lore</td><td>1s 4c</td></tr>
+<tr><td>Rotten flesh</td><td>Monster</td><td>1c</td></tr>
+<tr><td>Bones</td><td>Monster</td><td>2c</td></tr>
+<tr><td>Spider eyes</td><td>Monster</td><td>4c</td></tr>
+<tr><td>Gunpowder</td><td>Monster</td><td>5c</td></tr>
+<tr><td>Slimeballs</td><td>Monster</td><td>6c</td></tr>
+<tr><td>Ender pearls</td><td>Monster</td><td>3s</td></tr>
+<tr><td>Blaze rods</td><td>Monster</td><td>3s</td></tr>
+<tr><td>Phantom membranes</td><td>Monster</td><td>2s</td></tr>
+<tr><td>Glowstone dust</td><td>Magic</td><td>6c</td></tr>
+<tr><td>Glass bottles</td><td>Magic</td><td>2c</td></tr>
+<tr><td>Nether wart</td><td>Magic</td><td>6c</td></tr>
+<tr><td>Bottles o' enchanting</td><td>Magic</td><td>4s</td></tr>
+<tr><td>Golden apples</td><td>Magic</td><td>1g 6s</td></tr>
+<tr><td>Name tags</td><td>Misc</td><td>4s</td></tr>
+<tr><td>Saddles</td><td>Misc</td><td>5s</td></tr>
+<tr><td>Leads</td><td>Misc</td><td>1s</td></tr>
+</table>
+</main></body></html>

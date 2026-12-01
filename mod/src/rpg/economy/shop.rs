@@ -15,7 +15,7 @@ pub const BUYBACK: f64 = 0.4;
 pub const MAX_STOCK: usize = 10;
 
 /// What a profession sells, and what it buys.
-fn goods(p: Profession) -> (&'static [Goods], &'static [Goods]) {
+pub fn goods(p: Profession) -> (&'static [Goods], &'static [Goods]) {
     match p {
         Profession::Blacksmith => (&[Goods::Tool, Goods::Weapon, Goods::Armor, Goods::Metal], &[Goods::Ore, Goods::Metal, Goods::Gem, Goods::Weapon, Goods::Armor, Goods::Tool]),
         Profession::Innkeeper => (&[Goods::Food], &[Goods::Food, Goods::Crop]),

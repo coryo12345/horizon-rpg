@@ -133,6 +133,16 @@ For a dedicated server:
 
 Not yet run on a dedicated server here (starting one requires accepting the Minecraft EULA).
 
+## The wiki
+
+`docs/wiki/` is generated from the core's data by `core-tests/examples/wiki.rs` (Markdown, and
+HTML in `docs/wiki/html/`). After changing skills, abilities, spells, items, prices, quests,
+places or commands, regenerate it and commit the result:
+
+    cargo run --release --manifest-path core-tests/Cargo.toml --example wiki
+
+Commands and prose are written in the generator; numbers and lists come from the core.
+
 ## Conventions
 
 - Logic goes in the core with unit tests. The adapter converts engine data to core types, calls

@@ -18,7 +18,7 @@ const fn crop(xp: u32, age: u32) -> BlockXp {
 }
 
 /// Exact block ids (path only, `minecraft:` namespace implied).
-const EXACT: &[(&str, BlockXp)] = &[
+pub const EXACT: &[(&str, BlockXp)] = &[
     // Mining: stone family
     ("stone", bx(Skill::Mining, 4)),
     ("cobblestone", bx(Skill::Mining, 3)),

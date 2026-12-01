@@ -1,0 +1,525 @@
+//! Generates the mod's wiki from its own data, so it never drifts from the game:
+//! `docs/wiki/*.md` (readable on GitHub) and `docs/wiki/html/*.html` (open `index.html` in a
+//! browser).
+//!
+//!     cargo run --release --manifest-path core-tests/Cargo.toml --example wiki
+//!
+//! Prose lives here; numbers and lists come from the core. Re-run after changing either.
+use rpg_core_tests::rpg::abilities::Ability;
+use rpg_core_tests::rpg::boss;
+use rpg_core_tests::rpg::config::DEFAULT_TEXT;
+use rpg_core_tests::rpg::economy::{self, ITEMS, shop};
+use rpg_core_tests::rpg::loot::{AffixKind, BASES, Class, Rarity};
+use rpg_core_tests::rpg::magic::{School, Spell, book, tier_numeral};
+use rpg_core_tests::rpg::npc::{Profession, Trait};
+use rpg_core_tests::rpg::quest::pools::{self, Template};
+use rpg_core_tests::rpg::skills::{Rank, Skill, perks, sources};
+use rpg_core_tests::rpg::trial::Blessing;
+use rpg_core_tests::rpg::world::build::dungeon::Theme;
+use rpg_core_tests::rpg::world::plan::{PoiKind, SettlementKind};
+use std::fmt::Write as _;
+use std::path::Path;
+
+const GENERATED: &str = "> Generated from the mod's data by `core-tests/examples/wiki.rs`. Don't edit by hand: change the code or the generator and re-run it.\n\n";
+
+struct Page {
+    file: &'static str,
+    title: &'static str,
+    body: String,
+}
+
+fn main() {
+    let pages = vec![
+        Page { file: "index", title: "Horizon RPG", body: index() },
+        Page { file: "getting-started", title: "Getting Started", body: getting_started() },
+        Page { file: "skills", title: "Skills", body: skills() },
+        Page { file: "abilities", title: "Abilities", body: abilities() },
+        Page { file: "magic", title: "Magic", body: magic() },
+        Page { file: "gear", title: "Gear and Loot", body: gear() },
+        Page { file: "items", title: "Items and Crafting", body: items() },
+        Page { file: "economy", title: "Coins and Trading", body: economy_page() },
+        Page { file: "quests", title: "Quests", body: quests() },
+        Page { file: "world", title: "The Realm", body: world() },
+        Page { file: "adventure", title: "Delves, Bosses and Trials", body: adventure() },
+        Page { file: "npcs", title: "People", body: npcs() },
+        Page { file: "commands", title: "Commands and Settings", body: commands() },
+    ];
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/wiki");
+    let html = root.join("html");
+    std::fs::create_dir_all(&html).expect("wiki folder");
+    for p in &pages {
+        let md = format!("# {}\n\n{GENERATED}{}", p.title, p.body);
+        std::fs::write(root.join(format!("{}.md", p.file)), &md).expect("write md");
+        std::fs::write(html.join(format!("{}.html", p.file)), to_html(&pages, p, &md)).expect("write html");
+    }
+    std::fs::write(html.join("style.css"), STYLE).expect("write css");
+    println!("wrote {} pages to {}", pages.len(), root.display());
+}
+
+fn pct(v: f64) -> String {
+    format!("{:.0}%", v * 100.0)
+}
+
+fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+fn index() -> String {
+    let mut s = String::new();
+    s.push_str("Horizon RPG turns Minecraft (Horizon, 26.3) into a multiplayer role-playing game: skills that grow as you play, abilities and spells on an ability bar, a procedurally generated realm of kingdoms, towns and roads full of people with jobs and routines, quests, trade, dungeons with bosses, and gear with random properties.\n\n");
+    s.push_str("## Pages\n\n");
+    for (file, title, what) in [
+        ("getting-started", "Getting Started", "your first hour, the keys, the screens"),
+        ("skills", "Skills", "the 15 skills, how they earn XP, and their passive bonuses"),
+        ("abilities", "Abilities", "skill abilities on the ability bar"),
+        ("magic", "Magic", "schools, spells, mana and tomes"),
+        ("gear", "Gear and Loot", "rarities, affixes and where gear drops"),
+        ("items", "Items and Crafting", "the mod's items and recipes"),
+        ("economy", "Coins and Trading", "coins, prices and shops"),
+        ("quests", "Quests", "who asks for what, and rewards"),
+        ("world", "The Realm", "kingdoms, settlements, roads, places, the map"),
+        ("adventure", "Delves, Bosses and Trials", "dungeons, bosses and shrine trials"),
+        ("npcs", "People", "residents, travellers, professions and traits"),
+        ("commands", "Commands and Settings", "chat commands and the server settings file"),
+    ] {
+        let _ = writeln!(s, "- [{title}]({file}.md): {what}");
+    }
+    s
+}
+
+fn getting_started() -> String {
+    let mut s = String::new();
+    s.push_str("## Start in a new world\n\nThe realm is planned when a world is created: kingdoms, their capitals, towns, villages and hamlets, the roads between them and the places along the roads. Existing worlds don't get it. You spawn near a starter village.\n\n");
+    s.push_str("## Keys\n\n| Key | Does |\n|---|---|\n| `Z` `X` `C` `V` `B` | Use ability bar slots 1-5 |\n| `K` | Character sheet: skills, levels and passives |\n| `L` | Ability bar: put abilities and spells in slots |\n| `P` | Spellbook |\n| `J` or `M` | Map & Journal |\n| Right-click a person | Talk: news, directions, work (quests), trade |\n| Right-click a shrine's altar | Start a shrine trial |\n\nAll keys can be changed in Options > Controls > Horizon RPG. The ability bar beside the hotbar shows each slot's key.\n\n");
+    s.push_str("## A first hour\n\n1. Mine, chop, fight and farm: every skill levels as you do it (see [Skills](skills.md)). Level-ups unlock passives and abilities.\n2. You start with Leap and the Firebolt spell on your bar. Press `L` to arrange the bar.\n3. Walk into the village and right-click people. Ask \"Need a hand with anything?\" for quests; accepted quests appear in the journal (`J`) and on the map with a marker.\n4. Traders (blacksmiths, innkeepers, merchants, stallkeepers) buy and sell for coins.\n5. Open the map (`M`) to see where you've been, the roads, towns and the kingdom you're in. Capitals are always marked.\n6. Spell tomes drop from monsters (witches and evokers most); read one to learn its spell.\n7. When you're ready, find a delve (`/rpg realm delve`) and face its boss.\n\n");
+    s.push_str("## Screens\n\nThe mod's screens share tabs down their left side: Character, Ability Bar, Spellbook, and Map & Journal.\n");
+    s
+}
+
+fn skills() -> String {
+    let mut s = String::from("Skills level from 0 to 100 by doing things. Each level-up is announced; ranks change every few levels:\n\n");
+    let mut ranks = Vec::new();
+    let mut last = String::new();
+    for lvl in 0..=100 {
+        let r = Rank::of(lvl).name().to_string();
+        if r != last {
+            ranks.push(format!("{r} ({lvl})"));
+            last = r;
+        }
+    }
+    let _ = writeln!(s, "{}\n", ranks.join(", "));
+    s.push_str("Placed blocks give no XP (the mod remembers what players placed).\n\n");
+    for skill in Skill::ALL {
+        let _ = writeln!(s, "## {}\n\n{} *({})*\n", skill.name(), skill.description(), skill.category().name());
+        let lines25 = perks::describe(skill, 25);
+        if !lines25.is_empty() {
+            s.push_str("| Passive | Level 25 | Level 50 | Level 100 |\n|---|---|---|---|\n");
+            let (l50, l100) = (perks::describe(skill, 50), perks::describe(skill, 100));
+            for (i, p) in lines25.iter().enumerate() {
+                let _ = writeln!(s, "| {} | {} | {} | {} |", p.name, p.value, l50.get(i).map_or("", |x| x.value.as_str()), l100.get(i).map_or("", |x| x.value.as_str()));
+            }
+            s.push('\n');
+        }
+        let mut blocks: Vec<String> = Vec::new();
+        if skill == Skill::Woodcutting {
+            blocks.push("every natural log and wood block (8)".into());
+        }
+        blocks.extend(sources::EXACT.iter().filter(|(_, b)| b.skill == skill).map(|(id, b)| format!("{} ({})", id.replace('_', " "), b.xp)));
+        if !blocks.is_empty() {
+            let _ = writeln!(s, "XP from: {}.\n", blocks.join(", "));
+        }
+        let abilities: Vec<String> = Ability::of_skill(skill).map(|a| format!("[{}](abilities.md) at {}", a.name(), a.unlock_level())).collect();
+        if !abilities.is_empty() {
+            let _ = writeln!(s, "Abilities: {}.\n", abilities.join(", "));
+        }
+    }
+    s
+}
+
+fn abilities() -> String {
+    let mut s = String::from("Abilities unlock as skills level, and go on the five-slot ability bar (arrange it with `L`). Newly unlocked abilities fill an empty slot if there is one. Each has a cooldown, shorter at higher skill levels.\n\n| Ability | Skill | Unlocks at | Cooldown (at unlock / 100) | What it does |\n|---|---|---|---|---|\n");
+    for a in Ability::ALL {
+        let _ = writeln!(
+            s,
+            "| {} | {} | {} | {}s / {}s | {} |",
+            a.name(),
+            a.skill().name(),
+            a.unlock_level(),
+            a.cooldown_ticks(a.unlock_level()) / 20,
+            a.cooldown_ticks(100) / 20,
+            a.description()
+        );
+    }
+    s
+}
+
+fn magic() -> String {
+    let mut s = String::from("Spells cost mana (the blue bar above your hunger) and go on the ability bar like abilities. Mana grows and regenerates faster with the Magic skill and with gear (see [Gear](gear.md)). Spell power grows with tier, Magic level, and a held wand or staff.\n\n## Learning spells\n\nRead a **spell tome** (right-click it) to learn its spell, or raise a known spell's tier. Tomes drop from monsters players kill:\n\n| Creature | Tome chance |\n|---|---|\n");
+    for (kinds, example) in [("Witch, evoker, illusioner", "minecraft:witch"), ("Wither skeleton, blaze, enderman", "minecraft:blaze"), ("Common hostiles (zombie, skeleton, spider, creeper, pillager...)", "minecraft:zombie")] {
+        let _ = writeln!(s, "| {kinds} | {} |", pct(book::tome_drop_chance(example)));
+    }
+    s.push_str("\nBosses, scholars' and priests' quests, and shrine trials can also give tomes.\n\n");
+    for school in School::ALL {
+        let _ = writeln!(s, "## {}\n\n| Spell | Mana (I / V) | Cooldown | What it does |\n|---|---|---|---|", school.name());
+        for sp in Spell::ALL.iter().filter(|sp| sp.school() == school) {
+            let _ = writeln!(s, "| {} | {:.0} / {:.0} | {}s | {} |", sp.name(), sp.mana_cost(1), sp.mana_cost(5), sp.cooldown_ticks() / 20, sp.description());
+        }
+        s.push('\n');
+    }
+    let _ = writeln!(s, "Tiers run {} to {}.", tier_numeral(1), tier_numeral(5));
+    s
+}
+
+fn gear() -> String {
+    let mut s = String::from("Gear drops from monsters (rarely), bosses (always rare or better), shrine trials and some quests. Each piece has a **rarity**, an **item level** (higher further from the world's centre) and **affixes** that add stats. Its name comes from its affixes (\"Keen Iron Sword of the Bear\"); legendaries also get a title.\n\n## Rarities\n\n| Rarity | Affixes |\n|---|---|\n");
+    for r in Rarity::ALL {
+        let _ = writeln!(s, "| {} | {} |", r.name(), r.affixes());
+    }
+    s.push_str("\n## Affixes\n\nValues roll within about ±20% of these (rarer gear rolls higher).\n\n| Affix | Item level 10 | Item level 30 | Item level 50 |\n|---|---|---|---|\n");
+    for a in AffixKind::ALL {
+        let _ = writeln!(s, "| {} | {} | {} | {} |", label(a), a.describe(a.magnitude(10)), a.describe(a.magnitude(30)), a.describe(a.magnitude(50)));
+    }
+    s.push_str("\nSpell power, mana, mana regeneration and skill XP are the mod's own stats: they count while the piece is worn (armour) or held (weapons, wands and staves).\n\n## Bases\n\n| Item | Kind | Slot | Base stats | From item level |\n|---|---|---|---|---|\n");
+    for b in BASES {
+        let kind = match b.class {
+            Class::Melee => "melee weapon",
+            Class::Ranged => "ranged weapon",
+            Class::Focus => "spell focus",
+            Class::Armor => "armour",
+        };
+        let stats = match b.class {
+            Class::Melee | Class::Focus => format!("+{} damage, {} speed", b.power, b.speed),
+            Class::Armor if b.speed > 0.0 => format!("{} armour, {} toughness", b.power, b.speed),
+            Class::Armor => format!("{} armour", b.power),
+            Class::Ranged => "as vanilla".into(),
+        };
+        let _ = writeln!(s, "| {} | {kind} | {:?} | {stats} | {} |", b.name, b.slot, b.level);
+    }
+    s
+}
+
+fn label(a: AffixKind) -> &'static str {
+    match a {
+        AffixKind::Damage => "Damage",
+        AffixKind::AttackSpeed => "Attack speed",
+        AffixKind::Armor => "Armour",
+        AffixKind::Health => "Health",
+        AffixKind::Speed => "Movement speed",
+        AffixKind::Steadfast => "Knockback resistance",
+        AffixKind::Luck => "Luck",
+        AffixKind::SpellPower => "Spell power",
+        AffixKind::Mana => "Max mana",
+        AffixKind::ManaRegen => "Mana regeneration",
+        AffixKind::Wisdom => "Skill XP",
+    }
+}
+
+fn items() -> String {
+    let s = String::from("## The mod's items\n\n| Item | What it is |\n|---|---|\n| Copper, Silver and Gold Coin | Money: 10 copper = 1 silver, 10 silver = 1 gold. See [Coins and Trading](economy.md). |\n| Wand | A spell focus: held, it adds 8% spell power (rolled wands add more). |\n| Staff | A heavier focus: +15% spell power and a decent club. |\n| Tome of (school) | Teaches a spell when read. Seven covers, one per school. |\n\n## Recipes\n\n**Wand** (crafting table):\n\n```\n. . A\n. S .\nS . .\n```\n\nA = amethyst shard, S = stick.\n\n**Staff** (crafting table):\n\n```\n. G A\n. S G\nS . .\n```\n\nA = amethyst shard, G = gold ingot, S = stick.\n\nCrafted wands and staves are plain (no affixes); rolled ones drop as loot.\n");
+    s
+}
+
+fn economy_page() -> String {
+    let mut s = String::from("Coins are items (copper, silver, gold; 10 of each make one of the next), so they can be traded between players, stored in chests and lost on death. Quests pay coins; bosses drop them; shrine trials grant them.\n\n## Shops\n\nRight-click a trader and choose \"Let's trade\". Stock changes every day. Click a line to buy it (change is given), click one of your goods on the right to sell one, right-click to sell all. Traders pay ");
+    let _ = write!(s, "{} of an item's price when buying from you. Prices vary by kingdom: militant kingdoms pay more for weapons, pious ones for lore and magic, and so on.\n\n| Trader | Sells | Buys |\n|---|---|---|\n", pct(shop::BUYBACK));
+    for p in Profession::ALL.iter().filter(|p| p.trades()) {
+        let (sells, buys) = shop::goods(*p);
+        let list = |g: &[economy::Goods]| g.iter().map(|x| format!("{x:?}").to_lowercase()).collect::<Vec<_>>().join(", ");
+        let _ = writeln!(s, "| {} | {} | {} |", cap(p.name()), list(sells), list(buys));
+    }
+    s.push_str("\nTravelling merchants on the roads trade too.\n\n## Base values\n\nBefore regional prices and the trader's mood.\n\n| Item | Kind | Value |\n|---|---|---|\n");
+    for i in ITEMS {
+        let _ = writeln!(s, "| {} | {:?} | {} |", cap(i.label), i.kind, economy::price_short(i.value));
+    }
+    s
+}
+
+fn template_name(t: &Template) -> String {
+    match t {
+        Template::Gather(items) => format!("Bring items: {}", items.iter().map(|i| economy::item_label(i)).collect::<Vec<_>>().join(", ")),
+        Template::Hunt(g) => format!("Hunt {}", g.label),
+        Template::Clear => "Clear a nearby bandit camp".into(),
+        Template::Slay => "Slay a delve's boss".into(),
+        Template::Deliver => "Deliver a letter to someone in another settlement".into(),
+        Template::Explore(kinds) => format!("Visit a {}", kinds.iter().map(|k| k.name()).collect::<Vec<_>>().join(" or ")),
+        Template::Practice(skills) => format!("Practise {}", skills.iter().map(|k| k.name()).collect::<Vec<_>>().join(" or ")),
+    }
+}
+
+fn quests() -> String {
+    let mut s = String::from("Every resident may have work for you, drawn from their profession and changing every day (everyone sees the same offers). Ask \"Need a hand with anything?\". You can hold six quests; the journal (`J`) lists them with directions and the map marks where to go. Quests are handed in to whoever gave them, or for letters, to the person they're addressed to. Gathered items are taken when you hand in.\n\n");
+    s.push_str("## Rewards\n\nCoins priced from the work (more in towns and capitals, less from greedy givers, more from kind ones; lords pay well), XP in a related skill, some vanilla experience, and sometimes an item or a spell tome (scholars and priests most often).\n\n## Who asks for what\n\n");
+    for p in Profession::ALL {
+        let table = pools::templates(p);
+        let total: f64 = table.iter().map(|(_, w)| w).sum();
+        let _ = writeln!(s, "### {}\n", cap(p.name()));
+        for (t, w) in table {
+            let _ = writeln!(s, "- {} ({})", template_name(t), pct(w / total));
+        }
+        s.push('\n');
+    }
+    s
+}
+
+fn world() -> String {
+    let mut s = String::from("## The realm\n\nWhen a world is created, the mod plans a realm in a 3 km square around spawn: 3 to 5 kingdoms, each with its own language (names of people and places), colours, banner and temperament (militant, mercantile, pious, scholarly or agrarian). Each kingdom has a capital, towns, villages and hamlets on flat land, joined by roads. The land beyond the realm is ordinary Minecraft.\n\n## Settlements\n\n| Kind | Size (radius) | What you'll find |\n|---|---|---|\n");
+    for (k, what) in [
+        (SettlementKind::Capital, "a keep and its lord, temple, taverns, smithies, shops, barracks, a library, market stalls, two ring streets"),
+        (SettlementKind::Town, "temple, tavern, smithy, shop, houses, a ring street"),
+        (SettlementKind::Village, "a tavern (always in the starter village), smithy, houses, farms"),
+        (SettlementKind::Hamlet, "a few houses and farms"),
+    ] {
+        let _ = writeln!(s, "| {} | {} blocks | {what} |", cap(k.name()), k.radius());
+    }
+    s.push_str("\nBuildings are composed from parts in the kingdom's style (five palettes), with furnished interiors, signs and chests.\n\n## Roads\n\nHighways join capitals (wide, paved, lamp-lit), roads join towns, trails reach villages and hamlets. Bridges cross water. Travellers walk them.\n\n## Places along the roads\n\n| Place | |\n|---|---|\n");
+    for k in PoiKind::ALL {
+        let what = match k {
+            PoiKind::Waystone => "a standing stone",
+            PoiKind::Inn => "a named roadside inn",
+            PoiKind::Signpost => "names where the road leads",
+            PoiKind::Watchtower => "guards a border",
+            PoiKind::BanditCamp => "pillagers and loot; quests send you to clear them",
+            PoiKind::MerchantCamp => "traders resting with their llamas",
+            PoiKind::Shrine => "start a trial at its altar (see [Adventure](adventure.md))",
+            PoiKind::Ruin => "old stones to poke around",
+            PoiKind::Well => "a well",
+            PoiKind::Farmstead => "a lone farm",
+            PoiKind::Dungeon => "a delve: a dungeon with a boss (see [Adventure](adventure.md))",
+        };
+        let _ = writeln!(s, "| {} | {what} |", cap(k.name()));
+    }
+    s.push_str("\n## The map\n\n`M` (or `J`) opens the Map & Journal. The map shows land you've explored (tinted by kingdom), water, roads, settlements (capitals are always shown), places you've seen, quest markers and you. Scroll or use +/- to zoom, drag to pan, hover for names. Entering a settlement or kingdom shows its name at the top of the screen. `/rpg realm` lists the kingdoms and what's near; `/rpg realm <place>` finds the nearest of a kind.\n");
+    s
+}
+
+fn adventure() -> String {
+    let mut s = String::from("## Delves\n\nA delve is a dungeon under a small stone gatehouse by the road. A ladder leads down to 7 to 10 rooms joined by corridors at y=12, guarded by creatures, with chests; the room farthest from the entrance holds the boss. `/rpg delve` names the nearest one and where its boss waits.\n\n| Theme | Guards | Boss body | Boss titles |\n|---|---|---|---|\n");
+    for t in [Theme::Crypt, Theme::Mine, Theme::Hideout] {
+        let mobs: Vec<String> = t.mobs().iter().map(|m| m.trim_start_matches("minecraft:").replace('_', " ")).collect();
+        let _ = writeln!(s, "| {} | {} | {} | {} |", t.noun(), mobs.join(", "), t.boss().trim_start_matches("minecraft:").replace('_', " "), t.boss_titles().join(", "));
+    }
+    s.push_str("\n## Bosses\n\nA boss wakes when you reach its room: a named creature with a boss bar, much more health and armour, and moves it uses every few seconds: summoning help, a shockwave that throws you back, a curse (wither and slowness), a pounce onto whoever is farthest, and once below half health, a rage. Its level grows with distance from the world's centre. When it falls, everyone hears of it; it drops two pieces of rare-or-better gear, maybe a tome, and coins for whoever struck last. ");
+    let _ = writeln!(s, "After a few days ({} by default) the guards return and the boss waits again.\n", 3);
+    let _ = writeln!(s, "Coins from a level-10 boss: around {}.\n", economy::price_words(boss::coin_reward(10, &mut rpg_core_tests::rpg::util::rng::Rng::new(1))));
+    s.push_str("## Shrine trials\n\nRight-click a wayside shrine's altar (on easy difficulty or harder) to call down 3 or 4 waves of foes around it. Stay within 24 blocks and survive them all to earn a ten-minute blessing, coins, and sometimes gear. Each shrine blesses each player once a day.\n\n| Blessing | Effects |\n|---|---|\n");
+    for b in Blessing::ALL {
+        let fx: Vec<String> = b.effects().iter().map(|(id, amp)| format!("{} {}", id.trim_start_matches("minecraft:").replace('_', " "), amp + 1)).collect();
+        let _ = writeln!(s, "| {} | {} |", b.name(), fx.join(", "));
+    }
+    s
+}
+
+fn npcs() -> String {
+    let mut s = String::from("## Residents\n\nEvery building has residents, who move in when a player first comes near. They have names in their kingdom's language (households share a family name), a profession, two traits, a look of their own, and a daily routine: at home at night, at work by day, at the tavern or plaza in the evening. They open doors as they go. Killed residents are replaced after a couple of days.\n\nRight-click one to talk. They stop and face you while you do. Ask for news (rumours point at real places nearby), directions, work (quests) or trade.\n\n| Profession | Lives in | Works |\n|---|---|---|\n");
+    for (p, lives, works) in [
+        (Profession::Townsfolk, "houses (towns)", "wanders the plaza"),
+        (Profession::Farmer, "houses (villages)", "the nearest farm"),
+        (Profession::Blacksmith, "smithies", "the forge; trades tools, weapons, armour"),
+        (Profession::Innkeeper, "taverns", "behind the bar; trades food"),
+        (Profession::Priest, "temples", "the temple"),
+        (Profession::Merchant, "shops", "the shop; trades goods"),
+        (Profession::Stallkeeper, "market stalls", "the stall; trades produce"),
+        (Profession::Guard, "barracks, keeps", "patrols the streets"),
+        (Profession::Scholar, "libraries", "the library"),
+        (Profession::Lord, "the keep (capitals)", "the keep"),
+    ] {
+        let _ = writeln!(s, "| {} | {lives} | {works} |", cap(p.name()));
+    }
+    let traits: Vec<String> = Trait::ALL.iter().map(|t| t.name().to_string()).collect();
+    let _ = writeln!(s, "\nTraits ({}) colour how people talk and what they pay: greedy givers pay less, kind ones more.\n", traits.join(", "));
+    s.push_str("## Travellers\n\nMerchants (who trade), road wardens and pilgrims walk the roads near players, two at most nearby. They come from one end of their road and leave at the other.\n");
+    s
+}
+
+fn commands() -> String {
+    let mut s = String::from("## Commands\n\n| Command | Who | Does |\n|---|---|---|\n");
+    for (c, who, what) in [
+        ("/rpg", "anyone", "help"),
+        ("/rpg skills [player]", "anyone", "skill levels"),
+        ("/rpg popups <true|false>", "anyone", "XP popups on the action bar"),
+        ("/rpg bar <slot> <ability|spell:key|none>", "anyone", "set an ability bar slot (or use the `L` screen)"),
+        ("/rpg realm [place]", "anyone", "kingdoms and nearby settlements, or the nearest places of a kind (shrine, delve, inn, ...)"),
+        ("/rpg delve", "anyone", "the nearest delve, its boss and where it waits"),
+        ("/rpg npcs", "anyone", "residents nearby and where they're heading"),
+        ("/rpg setlevel <player> <skill> <level>", "operator", "set a skill's level"),
+        ("/rpg addxp <player> <skill> <amount>", "operator", "add skill XP"),
+        ("/rpg resetcooldowns [player]", "operator", "clear ability cooldowns"),
+        ("/rpg tome <spell> [tier]", "operator", "a spell tome"),
+        ("/rpg mana [player]", "operator", "refill mana"),
+        ("/rpg gear [rarity] [level]", "operator", "a random piece of gear"),
+    ] {
+        let _ = writeln!(s, "| `{c}` | {who} | {what} |");
+    }
+    s.push_str("\nSpell keys for `/rpg bar` and `/rpg tome`: ");
+    s.push_str(&Spell::ALL.iter().map(|sp| format!("`{}`", sp.key())).collect::<Vec<_>>().join(", "));
+    s.push_str(". Ability keys: ");
+    s.push_str(&Ability::ALL.iter().map(|a| format!("`{}`", a.key())).collect::<Vec<_>>().join(", "));
+    s.push_str(".\n\n## Server settings\n\nEach world has `serverconfig/rpg-server.toml` (in single player, the instance's `config/rpg-server.toml`), written on first start and reloaded within a second of saving. The defaults:\n\n```\n");
+    s.push_str(DEFAULT_TEXT);
+    s.push_str("```\n");
+    s
+}
+
+// ---- a small Markdown to HTML converter, enough for these pages ----
+
+fn inline(s: &str) -> String {
+    let mut out = String::new();
+    let esc = s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+    let mut rest = esc.as_str();
+    // Links [text](file.md) → file.html.
+    while let Some(i) = rest.find('[') {
+        let Some(j) = rest[i..].find("](") else { break };
+        let Some(k) = rest[i + j..].find(')') else { break };
+        out.push_str(&rest[..i]);
+        let text = &rest[i + 1..i + j];
+        let href = rest[i + j + 2..i + j + k].replace(".md", ".html");
+        let _ = write!(out, "<a href=\"{href}\">{text}</a>");
+        rest = &rest[i + j + k + 1..];
+    }
+    out.push_str(rest);
+    let mut code = false;
+    let out = out.split('`').enumerate().fold(String::new(), |mut acc, (i, part)| {
+        if i > 0 {
+            acc.push_str(if code { "</code>" } else { "<code>" });
+            code = !code;
+        }
+        acc.push_str(part);
+        acc
+    });
+    let mut bold = false;
+    let out = out.split("**").enumerate().fold(String::new(), |mut acc, (i, part)| {
+        if i > 0 {
+            acc.push_str(if bold { "</strong>" } else { "<strong>" });
+            bold = !bold;
+        }
+        acc.push_str(part);
+        acc
+    });
+    let mut em = false;
+    out.split('*').enumerate().fold(String::new(), |mut acc, (i, part)| {
+        if i > 0 {
+            acc.push_str(if em { "</em>" } else { "<em>" });
+            em = !em;
+        }
+        acc.push_str(part);
+        acc
+    })
+}
+
+fn to_html(pages: &[Page], page: &Page, md: &str) -> String {
+    let mut body = String::new();
+    let mut in_table = false;
+    let mut in_list: Option<&str> = None;
+    let mut in_code = false;
+    for line in md.lines() {
+        if line.starts_with("```") {
+            body.push_str(if in_code { "</pre>\n" } else { "<pre>" });
+            in_code = !in_code;
+            continue;
+        }
+        if in_code {
+            body.push_str(&line.replace('&', "&amp;").replace('<', "&lt;"));
+            body.push('\n');
+            continue;
+        }
+        let is_table = line.starts_with('|');
+        if in_table && !is_table {
+            body.push_str("</table>\n");
+            in_table = false;
+        }
+        let list = if line.starts_with("- ") {
+            Some("ul")
+        } else if line.split_once(". ").is_some_and(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) {
+            Some("ol")
+        } else {
+            None
+        };
+        if in_list.is_some() && list != in_list {
+            let _ = writeln!(body, "</{}>", in_list.unwrap_or("ul"));
+            in_list = None;
+        }
+        if is_table {
+            let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+            if cells.iter().all(|c| c.chars().all(|ch| ch == '-' || ch == ':') && !c.is_empty()) {
+                continue;
+            }
+            if !in_table {
+                body.push_str("<table>\n<tr>");
+                for c in &cells {
+                    let _ = write!(body, "<th>{}</th>", inline(c));
+                }
+                body.push_str("</tr>\n");
+                in_table = true;
+            } else {
+                body.push_str("<tr>");
+                for c in &cells {
+                    let _ = write!(body, "<td>{}</td>", inline(c));
+                }
+                body.push_str("</tr>\n");
+            }
+            continue;
+        }
+        if let Some(kind) = list {
+            if in_list.is_none() {
+                let _ = writeln!(body, "<{kind}>");
+                in_list = Some(kind);
+            }
+            let text = if kind == "ul" { &line[2..] } else { line.split_once(". ").map_or(line, |(_, t)| t) };
+            let _ = writeln!(body, "<li>{}</li>", inline(text));
+            continue;
+        }
+        if let Some(h) = line.strip_prefix("### ") {
+            let _ = writeln!(body, "<h3>{}</h3>", inline(h));
+        } else if let Some(h) = line.strip_prefix("## ") {
+            let id = h.to_lowercase().replace(' ', "-");
+            let _ = writeln!(body, "<h2 id=\"{id}\">{}</h2>", inline(h));
+        } else if let Some(h) = line.strip_prefix("# ") {
+            let _ = writeln!(body, "<h1>{}</h1>", inline(h));
+        } else if let Some(q) = line.strip_prefix("> ") {
+            let _ = writeln!(body, "<p class=\"note\">{}</p>", inline(q));
+        } else if !line.trim().is_empty() {
+            let _ = writeln!(body, "<p>{}</p>", inline(line));
+        }
+    }
+    if in_table {
+        body.push_str("</table>\n");
+    }
+    if let Some(k) = in_list {
+        let _ = writeln!(body, "</{k}>");
+    }
+    let nav: String = pages
+        .iter()
+        .map(|p| {
+            let cls = if p.file == page.file { " class=\"here\"" } else { "" };
+            format!("<a href=\"{}.html\"{cls}>{}</a>", p.file, p.title)
+        })
+        .collect();
+    format!(
+        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{} — Horizon RPG wiki</title><link rel=\"stylesheet\" href=\"style.css\"></head>\n<body><nav><div class=\"brand\">Horizon RPG</div>{nav}</nav><main>\n{body}</main></body></html>\n",
+        page.title
+    )
+}
+
+const STYLE: &str = "\
+:root { --bg: #16130f; --panel: #201b15; --text: #e8e2d0; --dim: #9a927e; --gold: #f2c14e; --edge: #6b5a3a; }
+* { box-sizing: border-box; }
+body { margin: 0; display: flex; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.55 system-ui, sans-serif; }
+nav { width: 230px; flex-shrink: 0; background: var(--panel); border-right: 1px solid var(--edge); padding: 18px 0; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+nav .brand { color: var(--gold); font-weight: 700; font-size: 18px; padding: 0 20px 14px; }
+nav a { display: block; padding: 6px 20px; color: var(--text); text-decoration: none; }
+nav a:hover { background: #2c251c; }
+nav a.here { color: var(--gold); border-left: 3px solid var(--gold); padding-left: 17px; }
+main { padding: 28px 40px; max-width: 1000px; }
+h1 { color: var(--gold); margin-top: 0; }
+h2 { color: var(--gold); border-bottom: 1px solid var(--edge); padding-bottom: 4px; margin-top: 32px; }
+h3 { color: #e8c36a; }
+a { color: #8fb4ff; }
+p.note { color: var(--dim); font-size: 13px; }
+table { border-collapse: collapse; margin: 12px 0 20px; width: 100%; }
+th, td { border: 1px solid #3a3328; padding: 5px 9px; text-align: left; vertical-align: top; }
+th { background: #2c251c; color: var(--gold); }
+tr:nth-child(even) td { background: #1c1813; }
+code { background: #2c251c; padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+pre { background: #0f0d0a; border: 1px solid #3a3328; padding: 12px; overflow-x: auto; font-size: 13px; }
+";

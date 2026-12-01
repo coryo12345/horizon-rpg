@@ -27,6 +27,10 @@ registry.
   boss bars and moves; affixed gear from Common to Legendary; shrine trials with daily
   blessings.
 
+**Wiki:** [docs/wiki/index.md](docs/wiki/index.md) (or open `docs/wiki/html/index.html` in a
+browser): skills, abilities, spells, gear, items and recipes, prices, quests, the realm, delves,
+commands and settings, generated from the mod's data.
+
 Progress and details: [docs/PROGRESS.md](docs/PROGRESS.md). Design:
 [docs/DESIGN.md](docs/DESIGN.md). Building and testing: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
@@ -35,9 +39,10 @@ Progress and details: [docs/PROGRESS.md](docs/PROGRESS.md). Design:
 | Key | Action |
 |---|---|
 | `Z X C V B` | Ability bar slots 1–5 |
-| `K` | Character sheet (skills, abilities, ability bar) |
+| `K` | Character sheet (skills and passives) |
+| `L` | Ability bar: put abilities and spells in slots |
 | `P` | Spellbook |
-| `J` | Quest journal |
+| `J` / `M` | Map & Journal |
 | Right-click an NPC | Talk (quests, trade, rumours, directions) |
 | Right-click a shrine's altar | Start its trial |
 
