@@ -11,6 +11,7 @@ pub mod abilities;
 pub mod actions;
 pub mod magic;
 pub mod net;
+pub mod npc;
 pub mod profile;
 pub mod skills;
 pub mod ui;

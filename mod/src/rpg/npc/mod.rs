@@ -1,0 +1,254 @@
+//! NPCs: who lives where, and who they are. Everything about a resident regenerates from the
+//! plan and their [`NpcId`] (settlement, plot, slot), so an NPC entity saves only its id.
+pub mod dialogue;
+pub mod schedule;
+
+use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
+use crate::rpg::util::hash::{combine, hash_str};
+use crate::rpg::util::rng::Rng;
+use crate::rpg::world::WorldPlan;
+use crate::rpg::world::build::buildings::Function;
+use crate::rpg::world::settlement::{Layout, Plot};
+use crate::rpg::world::{SettlementKind, plan::dist};
+
+/// A resident's identity: the plot they live on and which of its residents they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NpcId {
+    pub settlement: u16,
+    pub plot: u16,
+    pub slot: u8,
+}
+
+impl Codec for NpcId {
+    fn encode(&self, w: &mut Writer) {
+        w.varint(self.settlement as u64);
+        w.varint(self.plot as u64);
+        w.u8(self.slot);
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        Ok(NpcId { settlement: r.varint()? as u16, plot: r.varint()? as u16, slot: r.u8()? })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Profession {
+    /// Lives in the town; wanders the streets and plaza by day.
+    Townsfolk,
+    Farmer,
+    Blacksmith,
+    Innkeeper,
+    Priest,
+    Merchant,
+    Stallkeeper,
+    Guard,
+    Scholar,
+    Lord,
+}
+
+impl Profession {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Profession::Townsfolk => "townsfolk",
+            Profession::Farmer => "farmer",
+            Profession::Blacksmith => "blacksmith",
+            Profession::Innkeeper => "innkeeper",
+            Profession::Priest => "priest",
+            Profession::Merchant => "merchant",
+            Profession::Stallkeeper => "stallkeeper",
+            Profession::Guard => "guard",
+            Profession::Scholar => "scholar",
+            Profession::Lord => "lord",
+        }
+    }
+
+    /// The title shown under a name.
+    pub fn title(self, settlement: &str) -> String {
+        match self {
+            Profession::Townsfolk => format!("of {settlement}"),
+            Profession::Lord => format!("Steward of {settlement}"),
+            Profession::Innkeeper => "Innkeeper".into(),
+            p => {
+                let n = p.name();
+                let mut c = n.chars();
+                c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+            }
+        }
+    }
+
+    /// Sells things (later: a shop screen).
+    pub const fn trades(self) -> bool {
+        matches!(self, Profession::Blacksmith | Profession::Innkeeper | Profession::Merchant | Profession::Stallkeeper)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Trait {
+    Cheerful,
+    Gruff,
+    Greedy,
+    Pious,
+    Nervous,
+    Boastful,
+    Kind,
+    Curious,
+}
+
+impl Trait {
+    pub const ALL: [Trait; 8] =
+        [Trait::Cheerful, Trait::Gruff, Trait::Greedy, Trait::Pious, Trait::Nervous, Trait::Boastful, Trait::Kind, Trait::Curious];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Trait::Cheerful => "cheerful",
+            Trait::Gruff => "gruff",
+            Trait::Greedy => "greedy",
+            Trait::Pious => "pious",
+            Trait::Nervous => "nervous",
+            Trait::Boastful => "boastful",
+            Trait::Kind => "kind",
+            Trait::Curious => "curious",
+        }
+    }
+}
+
+/// Everything about a resident, derived from the plan.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Npc {
+    pub id: NpcId,
+    pub name: String,
+    pub family: String,
+    pub profession: Profession,
+    pub traits: [Trait; 2],
+    /// The plot they sleep in.
+    pub home: u16,
+    /// The plot they work at, if any (farmers work a farm; workers work where they live).
+    pub work: Option<u16>,
+    pub seed: u64,
+    /// Tags for quests, dialogue and shops: `profession:*`, `place:*`, `kingdom:*`, `trait:*`.
+    pub tags: Vec<String>,
+}
+
+impl Npc {
+    pub fn full_name(&self) -> String {
+        format!("{} {}", self.name, self.family)
+    }
+
+    pub fn has(&self, t: Trait) -> bool {
+        self.traits.contains(&t)
+    }
+}
+
+/// The residents a plot houses: their professions, in slot order.
+pub fn residents_of(plot: &Plot, kind: SettlementKind) -> Vec<Profession> {
+    let r = Rng::new(combine(plot.id as u64, plot.center[0] as u64 ^ ((plot.center[1] as u64) << 20)));
+    let mut rng = r;
+    match plot.spec.function {
+        Function::House => {
+            let n = rng.range_usize(1, 3);
+            let first = if matches!(kind, SettlementKind::Village | SettlementKind::Hamlet) { Profession::Farmer } else { Profession::Townsfolk };
+            (0..n).map(|i| if i == 0 { first } else { Profession::Townsfolk }).collect()
+        }
+        Function::Tavern => vec![Profession::Innkeeper, Profession::Townsfolk],
+        Function::Smithy => vec![Profession::Blacksmith],
+        Function::Temple => vec![Profession::Priest],
+        Function::Shop => vec![Profession::Merchant],
+        Function::Stall => vec![Profession::Stallkeeper],
+        Function::Barracks => vec![Profession::Guard, Profession::Guard],
+        Function::Library => vec![Profession::Scholar],
+        Function::Keep => vec![Profession::Lord, Profession::Guard],
+        Function::Farm | Function::Storehouse => Vec::new(),
+    }
+}
+
+/// Every resident of a settlement.
+pub fn residents(plan: &WorldPlan, layout: &Layout) -> Vec<NpcId> {
+    let Some(s) = plan.settlement(layout.settlement) else { return Vec::new() };
+    layout
+        .plots
+        .iter()
+        .flat_map(|p| {
+            (0..residents_of(p, s.kind).len()).map(move |slot| NpcId { settlement: layout.settlement, plot: p.id, slot: slot as u8 })
+        })
+        .collect()
+}
+
+/// A resident, in full.
+pub fn npc(plan: &WorldPlan, layout: &Layout, id: NpcId) -> Option<Npc> {
+    let s = plan.settlement(id.settlement)?;
+    let k = plan.kingdom(s.kingdom)?;
+    let plot = layout.plots.get(id.plot as usize)?;
+    let profession = *residents_of(plot, s.kind).get(id.slot as usize)?;
+    let seed = combine(plan.seed, hash_str(&format!("npc/{}/{}/{}", id.settlement, id.plot, id.slot)));
+    let mut rng = Rng::new(seed);
+    let lang = k.language();
+    // A household shares a family name.
+    let family = lang.family_name(&mut Rng::new(combine(plan.seed, hash_str(&format!("family/{}/{}", id.settlement, id.plot)))));
+    let name = lang.person_name(&mut rng);
+    let first = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Kind);
+    let mut second = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Curious);
+    if second == first {
+        second = Trait::ALL[(Trait::ALL.iter().position(|t| *t == first).unwrap_or(0) + 3) % Trait::ALL.len()];
+    }
+    let work = match profession {
+        Profession::Townsfolk => None,
+        // Farmers work the nearest farm, if the place has one.
+        Profession::Farmer => layout
+            .plots
+            .iter()
+            .filter(|p| p.spec.function == Function::Farm)
+            .min_by(|a, b| dist(a.center, plot.center).total_cmp(&dist(b.center, plot.center)))
+            .map(|p| p.id),
+        _ => Some(plot.id),
+    };
+    let tags = vec![
+        format!("profession:{}", profession.name()),
+        format!("place:{}", s.kind.name()),
+        format!("kingdom:{}", k.id),
+        format!("trait:{}", first.name()),
+        format!("trait:{}", second.name()),
+    ];
+    Some(Npc { id, name, family, profession, traits: [first, second], home: plot.id, work, seed, tags })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rpg::world::index::PlanIndex;
+    use crate::rpg::world::planner::{PlanConfig, plan};
+    use crate::rpg::world::terrain::FakeTerrain;
+
+    #[test]
+    fn settlements_have_residents_with_jobs() {
+        let plan = plan(21, &mut FakeTerrain { seed: 21 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        let mut total = 0;
+        for s in &plan.settlements {
+            let layout = index.layout(s.id).unwrap();
+            let ids = residents(&plan, layout);
+            total += ids.len();
+            for id in &ids {
+                let n = npc(&plan, layout, *id).unwrap();
+                assert_eq!(n, npc(&plan, layout, *id).unwrap(), "deterministic");
+                assert!(!n.name.is_empty() && !n.family.is_empty());
+                assert_ne!(n.traits[0], n.traits[1]);
+                if n.profession != Profession::Townsfolk && n.profession != Profession::Farmer {
+                    assert_eq!(n.work, Some(n.home));
+                }
+            }
+            if s.kind == SettlementKind::Capital {
+                let lords = ids.iter().filter(|id| npc(&plan, layout, **id).unwrap().profession == Profession::Lord).count();
+                assert_eq!(lords, 1);
+            }
+        }
+        assert!(total > 100, "{total} residents");
+        // Households share a family name.
+        let s = &plan.settlements[0];
+        let layout = index.layout(s.id).unwrap();
+        let house = layout.plots.iter().find(|p| residents_of(p, s.kind).len() >= 2).unwrap();
+        let a = npc(&plan, layout, NpcId { settlement: s.id, plot: house.id, slot: 0 }).unwrap();
+        let b = npc(&plan, layout, NpcId { settlement: s.id, plot: house.id, slot: 1 }).unwrap();
+        assert_eq!(a.family, b.family);
+        let id = NpcId { settlement: 3, plot: 40, slot: 1 };
+        assert_eq!(NpcId::from_bytes(&id.to_bytes()).unwrap(), id);
+    }
+}

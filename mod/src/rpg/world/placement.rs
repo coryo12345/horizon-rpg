@@ -38,13 +38,18 @@ pub fn feature(plan: &WorldPlan, index: &PlanIndex, anchor: Anchor) -> Option<Fe
             let seed = combine(plan.seed, hash_str(&format!("poi/{id}")));
             let banner = p.kingdom.and_then(|k| plan.kingdom(k)).map_or(0x8E8E86, |k| k.colors[0]);
             let texts = match p.kind {
-                PoiKind::Inn => vec![inn_name(&mut Rng::new(seed))],
+                PoiKind::Inn => vec![poi_inn_name(plan, id)],
                 PoiKind::Signpost => signpost_texts(plan, p.road, p.pos),
                 _ => Vec::new(),
             };
             Some(Feature { kind: FeatureKind::Poi(p.kind), seed, banner, texts })
         }
     }
+}
+
+/// The name of the roadside inn `poi`.
+pub fn poi_inn_name(plan: &WorldPlan, poi: u16) -> String {
+    inn_name(&mut Rng::new(combine(plan.seed, hash_str(&format!("poi/{poi}")))))
 }
 
 /// "Golden Stag", "Sleeping Goose"...
