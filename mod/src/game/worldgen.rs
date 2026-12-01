@@ -6,6 +6,7 @@
 //! deterministic, and keeps no mutable state but the per-seed plan cache.
 use super::log::rpg_warn;
 use crate::rpg::util::blockstate::ParsedState;
+use crate::rpg::world::build::buildings::BuildingSpec;
 use crate::rpg::world::build::features::{self, Feature, FeatureKind};
 use crate::rpg::world::index::{Anchor, PlanIndex, RoadColumn, chunk_of};
 use crate::rpg::world::placement;
@@ -109,14 +110,28 @@ impl StructureType for RealmType {
             pieces.push(Arc::new(RoadPiece::new(key, roads.to_vec(), ctx.min_y(), ctx.max_y())));
         }
         for &anchor in realm.index.anchors_in(key) {
-            let Some(feature) = placement::feature(&realm.plan, anchor) else { continue };
+            let Some(feature) = placement::feature(&realm.plan, &realm.index, anchor) else { continue };
             let at = match anchor {
                 Anchor::Settlement(id) => realm.plan.settlement(id).map(|s| s.center),
                 Anchor::Poi(id) => realm.plan.pois.get(id as usize).map(|p| p.pos),
+                Anchor::Building(sid, pid) => realm.index.layout(sid).and_then(|l| l.plots.get(pid as usize)).map(|p| p.center),
             };
             let Some(at) = at else { continue };
-            // The plan's grid is coarse: if the exact spot is water, use the nearest dry ground.
-            let Some([x, z]) = dry_ground(ctx, at, 16) else { continue };
+            let [x, z] = if let FeatureKind::Building(spec) = feature.kind {
+                // Buildings stay on their plot, and aren't built in water.
+                let [ex, ez] = spec.half_extents();
+                let wet = [[0, 0], [-ex, -ez], [ex, -ez], [-ex, ez], [ex, ez]]
+                    .iter()
+                    .any(|d| is_water(ctx, at[0] + d[0], at[1] + d[1]));
+                if wet {
+                    continue;
+                }
+                at
+            } else {
+                // The plan's grid is coarse: if the exact spot is water, use the nearest dry ground.
+                let Some(p) = dry_ground(ctx, at, 16) else { continue };
+                p
+            };
             // The floor replaces the ground's top block.
             let y = ctx.base_height(x, z, HeightmapType::WorldSurfaceWg) - 1;
             if let Some(piece) = FeaturePiece::new(feature, [x, y, z]) {
@@ -139,11 +154,13 @@ impl StructureType for RealmType {
     }
 }
 
+fn is_water(ctx: &mut dyn GenerationContext, x: i32, z: i32) -> bool {
+    ctx.base_height(x, z, HeightmapType::WorldSurfaceWg) > ctx.base_height(x, z, HeightmapType::OceanFloorWg)
+}
+
 /// The nearest column within `reach` blocks whose surface isn't water, searching outwards.
 fn dry_ground(ctx: &mut dyn GenerationContext, at: [i32; 2], reach: i32) -> Option<[i32; 2]> {
-    let mut is_dry = |x: i32, z: i32| {
-        ctx.base_height(x, z, HeightmapType::WorldSurfaceWg) <= ctx.base_height(x, z, HeightmapType::OceanFloorWg)
-    };
+    let mut is_dry = |x: i32, z: i32| !is_water(ctx, x, z);
     if is_dry(at[0], at[1]) {
         return Some(at);
     }
@@ -341,11 +358,15 @@ impl FeaturePiece {
     }
 
     fn load(tag: &Compound) -> Result<Self, StructureError> {
-        let kind_tag = get_int(tag, "f")?;
-        let kind = features::all_kinds()
-            .get(kind_tag as usize)
-            .copied()
-            .ok_or_else(|| StructureError(format!("unknown feature {kind_tag}")))?;
+        let kind = if let Ok(spec) = get_ints(tag, "b") {
+            FeatureKind::Building(BuildingSpec::from_ints(&spec).ok_or_else(|| StructureError("bad building spec".into()))?)
+        } else {
+            let kind_tag = get_int(tag, "f")?;
+            features::all_kinds()
+                .get(kind_tag as usize)
+                .copied()
+                .ok_or_else(|| StructureError(format!("unknown feature {kind_tag}")))?
+        };
         let seed = get_long(tag, "seed")? as u64;
         let banner = get_int(tag, "banner")? as u32;
         let texts = match tag.get(&"texts".into()) {
@@ -427,9 +448,13 @@ impl StructurePiece for FeaturePiece {
     }
 
     fn add_additional_save_data(&self, tag: &mut Compound) {
-        let kind = features::all_kinds().iter().position(|k| *k == self.feature.kind).unwrap_or(0);
         tag.insert("k".into(), Tag::Int(1));
-        tag.insert("f".into(), Tag::Int(kind as i32));
+        if let FeatureKind::Building(spec) = self.feature.kind {
+            tag.insert("b".into(), Tag::IntArray(spec.to_ints()));
+        } else {
+            let kind = features::all_kinds().iter().position(|k| *k == self.feature.kind).unwrap_or(0);
+            tag.insert("f".into(), Tag::Int(kind as i32));
+        }
         tag.insert("seed".into(), Tag::Long(self.feature.seed as i64));
         tag.insert("banner".into(), Tag::Int(self.feature.banner as i32));
         tag.insert("texts".into(), Tag::List(self.feature.texts.iter().map(|t| Tag::String(t.as_str().into())).collect()));

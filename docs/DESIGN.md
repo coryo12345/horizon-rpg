@@ -40,8 +40,9 @@ mod/                        THE MOD PACKAGE (what the launcher builds; nothing e
   magic/                    schools, spells, mana
   profile.rs                PlayerProfile: everything saved per player
   world/                    WorldPlan: kingdoms, settlements, roads, POIs
-    settlement/             street + plot layout
-    building/               modular building composer → VoxelGrid of abstract materials
+    settlement.rs           street + plot layout
+    build/                  voxel builder; features.rs (plazas, roadside places);
+                            buildings.rs (building composer, culture palettes)
   npc/                      identity, professions, tags, schedules, dialogue
   quests/                   grammar, generator, objectives, tracking, rewards
   economy/                  item values, coins, shop stock, regional prices
@@ -219,6 +220,12 @@ Settlement ─▶ Districts ─▶ Streets/Plots ─▶ Building ─▶ Modules 
   can dump floor plans.
 - **Variety guarantee:** each choice is drawn from a stream seeded by (world seed, settlement,
   plot), so no two layouts repeat across worlds.
+- **Implemented (v1):** radial streets to each arriving road plus ring streets, street-front
+  and plaza-rim plots; rectangular footprints, 1–3 storeys, plain/timbered/stone-base/stone
+  walls, gable or flat-crenellated roofs, 11 functions with interiors, palettes resolved
+  directly to block states per culture (no abstract-material pass yet). Still to come: walls
+  and gatehouses, districts, L/T/courtyard footprints, hip/spire/dome roofs, chimneys,
+  balconies and other features, docks.
 
 ---
 

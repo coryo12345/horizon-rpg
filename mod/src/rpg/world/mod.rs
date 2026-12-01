@@ -8,6 +8,7 @@ pub mod plan;
 pub mod placement;
 pub mod planner;
 pub mod roads;
+pub mod settlement;
 pub mod terrain;
 
 pub use plan::{Kingdom, Poi, PoiKind, Road, RoadTier, Settlement, SettlementKind, WorldPlan};

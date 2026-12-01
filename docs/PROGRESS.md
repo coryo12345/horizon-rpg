@@ -5,8 +5,8 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 7: Placement** v1 works in game (roads, plazas, roadside places). Next: settlement
-layouts and the building composer.
+**Phase 7: Placement** works in game: roads, roadside places, and settlements with streets
+and composed buildings. Next: persist the plan, then Phase 8 (NPCs).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -107,15 +107,35 @@ layouts and the building composer.
       capital plazas with fountains, the starter village's plaza and well, a merchant camp
       with tents, chest and trader llama.
 
-### Next up (Phase 7b: settlements)
-- [ ] Settlement layout: streets from the plaza to the roads that arrive, plots along them
-      (rpg/world/settlement).
-- [ ] Building composer: footprints × floors × wall style × roof × function, palettes by
-      culture and local ground (rpg/world/building).
+- [x] **Phase 7b settlements.** Core `rpg/world/settlement.rs`: per-settlement layout (pure
+      function of the plan): radial streets from the plaza to each arriving road plus more
+      into the widest gaps, ring streets in towns (1) and capitals (2), plots on both sides of
+      every street and around the plaza rim, footpaths from doors to streets. Required
+      buildings by kind and temperament placed nearest the centre first (capital: keep,
+      temple, taverns, smithies, shops, barracks...; town: temple, tavern, smithy, shop;
+      village: tavern (always in the starter village), smithy, farms), then houses, outskirt
+      farms, the odd shop/storehouse. Core `rpg/world/build/buildings.rs`: the composer
+      (11 functions × 5 culture palettes × wall styles plain/timbered/stone-base/stone × gable
+      or flat roofs × 1–3 storeys, ladders between floors, furnished interiors, tavern/shop
+      signs, loot chests), composed facing south and turned with `Build::rotate` (rotates
+      facings, sign rotation, axes and side connections; strings interned by
+      `util/intern.rs`). `PlanIndex` adds street columns, footpaths and `Anchor::Building`;
+      worldgen skips plots in water; building pieces save their spec (`b` int array).
+      `/rpg realm` shows building counts and the notable buildings of the settlement you're in.
+      Layout preview: `worldmap -- <seed> <out.ppm> <settlement ids...>`.
+      **Verified in game** (new world, then reloaded): starter village (2-storey houses, tavern
+      with bar/ladder/beds, farms, smithy, well), a 61-building capital with ring streets and a
+      crenellated keep, a 19-building town generated after a restart.
+
+### Next up
 - [ ] Persist the plan to a level attachment (server systems need it after restarts).
-- Known: trees can grow beside/onto roadside places after placement (vegetation runs after
-  structures); camps now use path/gravel floors. Roads stop at 80% of a settlement's radius
-  until streets join them.
+- [ ] Phase 8: NPCs that live in the plots (functions give professions), walk the streets
+      and roads, dialogue UI.
+- Known: vegetation runs after structures, so trees grow on streets and beside buildings.
+  Buildings sit at their centre's height (beardifier smooths the rest); doors can be a
+  block or two off the street on slopes. Mod `eprintln!` (unknown block-state warnings)
+  doesn't reach `latest.log`, so block strings are only checked visually. All settlements
+  seen so far used the Southern palette; the other four are unit-tested only.
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
@@ -124,7 +144,7 @@ layouts and the building composer.
 4. Abilities ✅
 5. Magic ✅ (gear pending)
 6. World plan ✅ (core)
-7. Placement (v1 ✅; settlements and buildings next)
+7. Placement ✅ (plan persistence pending)
 8. NPCs
 9. Quests
 10. Economy

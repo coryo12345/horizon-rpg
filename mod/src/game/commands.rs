@@ -228,7 +228,26 @@ fn realm(host: &mut dyn ServerHost, source: Option<PlayerRef>) -> Vec<Text> {
     lines.push(text::colored("Nearest settlements:", WHITE));
     for s in near.iter().take(6) {
         let d = crate::rpg::world::plan::dist(s.center, here) as i32;
-        lines.push(text::colored(format!("  {} {} at {}, {} ({d} blocks)", s.kind.name(), s.name, s.center[0], s.center[1]), GREY));
+        let buildings = realm.index.layout(s.id).map_or(0, |l| l.plots.len());
+        lines.push(text::colored(
+            format!("  {} {} at {}, {} ({d} blocks, {buildings} buildings)", s.kind.name(), s.name, s.center[0], s.center[1]),
+            GREY,
+        ));
+    }
+    // Inside a settlement: its notable buildings.
+    if let Some(s) = near.first().filter(|s| crate::rpg::world::plan::dist(s.center, here) <= s.radius as f64 + 16.0)
+        && let Some(layout) = realm.index.layout(s.id)
+    {
+        use crate::rpg::world::build::buildings::Function;
+        let notable: Vec<String> = layout
+            .plots
+            .iter()
+            .filter(|p| !matches!(p.spec.function, Function::House | Function::Farm | Function::Stall))
+            .map(|p| format!("{} ({}, {})", p.spec.function.name(), p.center[0], p.center[1]))
+            .collect();
+        if !notable.is_empty() {
+            lines.push(text::colored(format!("In {}: {}", s.name, notable.join(", ")), WHITE));
+        }
     }
     let mut pois: Vec<_> = plan.pois.iter().collect();
     pois.sort_by(|a, b| crate::rpg::world::plan::dist(a.pos, here).total_cmp(&crate::rpg::world::plan::dist(b.pos, here)));

@@ -1,5 +1,6 @@
 //! Generators for the plan's places: settlement plazas and every roadside place. Each is a pure
 //! function of a [`Feature`]: same feature, same blocks.
+use super::buildings::{self, BuildingSpec};
 use super::{Build, nearest_dye, wool};
 use crate::rpg::util::rng::Rng;
 use crate::rpg::world::plan::{PoiKind, SettlementKind};
@@ -19,6 +20,8 @@ pub struct Feature {
 pub enum FeatureKind {
     Plaza(SettlementKind),
     Poi(PoiKind),
+    /// A composed building on a settlement plot.
+    Building(BuildingSpec),
 }
 
 /// Builds a feature around the origin.
@@ -28,6 +31,7 @@ pub fn build(f: &Feature) -> Build {
     let text = |i: usize| f.texts.get(i).map(String::as_str).unwrap_or("");
     match f.kind {
         FeatureKind::Plaza(kind) => plaza(&mut b, &mut rng, kind, f.banner, text(0), text(1)),
+        FeatureKind::Building(spec) => return buildings::compose(&spec, f.seed, &f.texts),
         FeatureKind::Poi(kind) => match kind {
             PoiKind::Waystone => waystone(&mut b, &mut rng),
             PoiKind::Signpost => signpost(&mut b, &f.texts),
@@ -68,12 +72,7 @@ fn flag(b: &mut Build, x: i32, z: i32, height: i32, banner: u32) {
 }
 
 fn plaza(b: &mut Build, rng: &mut Rng, kind: SettlementKind, banner: u32, name: &str, realm: &str) {
-    let r: f64 = match kind {
-        SettlementKind::Capital => 11.0,
-        SettlementKind::Town => 8.0,
-        SettlementKind::Village => 6.0,
-        SettlementKind::Hamlet => 3.5,
-    };
+    let r = crate::rpg::world::settlement::plaza_radius(kind);
     let paving: &[&str] = match kind {
         SettlementKind::Capital => &["minecraft:stone_bricks", "minecraft:stone_bricks", "minecraft:polished_andesite", "minecraft:cracked_stone_bricks"],
         SettlementKind::Town => &["minecraft:stone_bricks", "minecraft:cobblestone", "minecraft:polished_andesite"],
@@ -471,6 +470,9 @@ pub fn block_ids() -> Vec<&'static str> {
             }
         }
     }
+    for id in buildings::block_ids() {
+        push(id);
+    }
     push("minecraft:water");
     for dye in ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"] {
         push(wool(dye));
@@ -478,7 +480,7 @@ pub fn block_ids() -> Vec<&'static str> {
     ids
 }
 
-/// Every feature kind.
+/// Every feature kind without parameters (buildings carry a spec instead).
 pub fn all_kinds() -> Vec<FeatureKind> {
     let mut kinds: Vec<FeatureKind> = [SettlementKind::Capital, SettlementKind::Town, SettlementKind::Village, SettlementKind::Hamlet]
         .into_iter()

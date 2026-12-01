@@ -150,3 +150,65 @@ pub fn render(plan: &WorldPlan, grid: &TerrainGrid, blocks_per_px: i32) -> Image
     let _ = img.get(0, 0);
     img
 }
+
+/// Renders one settlement's layout at a block per pixel (north up): ground, roads, streets,
+/// footpaths, the plaza, and plots coloured by function.
+pub fn render_layout(plan: &WorldPlan, index: &super::index::PlanIndex, id: u16) -> Option<Image> {
+    use super::build::buildings::Function;
+    let s = plan.settlement(id)?;
+    let layout = index.layout(id)?;
+    let half = s.radius + 12;
+    let size = (half * 2 + 1) as usize;
+    let mut img = Image::new(size, size);
+    let to_px = |p: [i32; 2]| ((p[0] - s.center[0] + half) as i64, (p[1] - s.center[1] + half) as i64);
+    for y in 0..size {
+        for x in 0..size {
+            let p = [x as i32 - half + s.center[0], y as i32 - half + s.center[1]];
+            let inside = dist(p, s.center) <= s.radius as f64;
+            img.set(x as i64, y as i64, if inside { 0x5E8A3A } else { 0x47692C });
+        }
+    }
+    for dz in -half..=half {
+        for dx in -half..=half {
+            let p = [s.center[0] + dx, s.center[1] + dz];
+            for col in index.roads_in(super::index::chunk_of(p[0], p[1])) {
+                if col.x == p[0] && col.z == p[1] {
+                    let rgb = match col.tier {
+                        RoadTier::Highway => 0x9A9A9A,
+                        RoadTier::Road => 0xB59A6A,
+                        RoadTier::Trail => 0xC8B27E,
+                    };
+                    let (x, y) = to_px(p);
+                    img.set(x, y, rgb);
+                }
+            }
+        }
+    }
+    let (cx, cy) = to_px(s.center);
+    img.disc(cx as f64, cy as f64, super::settlement::plaza_radius(s.kind), 0xBDBDBD);
+    for plot in &layout.plots {
+        let rgb = match plot.spec.function {
+            Function::House => 0xA0522D,
+            Function::Tavern => 0xE0A030,
+            Function::Smithy => 0x404040,
+            Function::Temple => 0xF0F0F0,
+            Function::Shop => 0xD070D0,
+            Function::Stall => 0xF04040,
+            Function::Barracks => 0x803030,
+            Function::Library => 0x3050C0,
+            Function::Keep => 0x202060,
+            Function::Farm => 0xD8C850,
+            Function::Storehouse => 0x806040,
+        };
+        let [ex, ez] = plot.spec.half_extents();
+        for z in -ez + 1..ez {
+            for x in -ex + 1..ex {
+                let (px, py) = to_px([plot.center[0] + x, plot.center[1] + z]);
+                img.set(px, py, rgb);
+            }
+        }
+        let (dx, dy) = to_px(plot.door());
+        img.set(dx, dy, 0x000000);
+    }
+    Some(img)
+}

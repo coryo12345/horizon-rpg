@@ -1,14 +1,28 @@
 //! What the world generator places for each part of the plan: the feature an anchor builds and
 //! the blocks a road column is paved with. Pure decisions; the adapter does the writing.
+use super::build::buildings::Function;
 use super::build::features::{Feature, FeatureKind};
-use super::index::{Anchor, RoadColumn};
+use super::index::{Anchor, PlanIndex, RoadColumn};
 use super::plan::{PoiKind, RoadTier, WorldPlan, dist};
 use crate::rpg::util::hash::{combine, hash2, hash_str};
 use crate::rpg::util::rng::Rng;
 
 /// The feature an anchor builds.
-pub fn feature(plan: &WorldPlan, anchor: Anchor) -> Option<Feature> {
+pub fn feature(plan: &WorldPlan, index: &PlanIndex, anchor: Anchor) -> Option<Feature> {
     match anchor {
+        Anchor::Building(sid, pid) => {
+            let s = plan.settlement(sid)?;
+            let k = plan.kingdom(s.kingdom)?;
+            let plot = index.layout(sid)?.plots.get(pid as usize)?;
+            let seed = combine(plan.seed, hash_str(&format!("building/{sid}/{pid}")));
+            let mut rng = Rng::new(seed ^ 0x5165);
+            let texts = match plot.spec.function {
+                Function::Tavern => vec![inn_name(&mut rng)],
+                Function::Shop => vec![format!("{}'s", k.language().person_name(&mut rng))],
+                _ => Vec::new(),
+            };
+            Some(Feature { kind: FeatureKind::Building(plot.spec), seed, banner: k.colors[0], texts })
+        }
         Anchor::Settlement(id) => {
             let s = plan.settlement(id)?;
             let k = plan.kingdom(s.kingdom)?;
@@ -122,24 +136,30 @@ pub fn paving_block_ids() -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpg::world::index::PlanIndex;
     use crate::rpg::world::planner::{PlanConfig, plan};
     use crate::rpg::world::terrain::FakeTerrain;
 
     #[test]
     fn features_for_every_anchor() {
         let plan = plan(3, &mut FakeTerrain { seed: 3 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
         for s in &plan.settlements {
-            let f = feature(&plan, Anchor::Settlement(s.id)).unwrap();
+            let f = feature(&plan, &index, Anchor::Settlement(s.id)).unwrap();
             assert_eq!(f.texts[0], s.name);
+            let layout = index.layout(s.id).unwrap();
+            for plot in &layout.plots {
+                let f = feature(&plan, &index, Anchor::Building(s.id, plot.id)).unwrap();
+                if plot.spec.function == Function::Tavern {
+                    assert!(!f.texts[0].is_empty());
+                }
+            }
         }
         for p in &plan.pois {
-            let f = feature(&plan, Anchor::Poi(p.id)).unwrap();
+            let f = feature(&plan, &index, Anchor::Poi(p.id)).unwrap();
             if p.kind == PoiKind::Inn {
                 assert!(!f.texts[0].is_empty());
             }
         }
-        let _ = PlanIndex::build(&plan);
     }
 
     #[test]

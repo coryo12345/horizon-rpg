@@ -4,8 +4,10 @@
 //!
 //! Local coordinates: `y = 0` is the floor layer (it replaces the ground's top block), `y = 1`
 //! is the first air above it. `+z` is "south", `+x` is "east".
+pub mod buildings;
 pub mod features;
 
+use crate::rpg::util::intern::intern;
 use crate::rpg::util::rng::Rng;
 
 /// A block-state string: `minecraft:oak_stairs[facing=north,half=bottom]`.
@@ -123,6 +125,45 @@ impl Build {
         Some((lo, hi))
     }
 
+    /// Turns everything a quarter clockwise (seen from above) `turns` times about the origin
+    /// block: positions and block states (facings, sign rotations, axes, side connections).
+    /// A door facing south faces west after one turn.
+    pub fn rotate(&mut self, turns: u8) {
+        let turns = turns % 4;
+        if turns == 0 {
+            return;
+        }
+        let rot = |p: &mut [i32; 3]| {
+            for _ in 0..turns {
+                *p = [-p[2], p[1], p[0]];
+            }
+        };
+        for (p, b) in &mut self.blocks {
+            rot(p);
+            *b = rotate_state(b, turns);
+        }
+        for s in &mut self.signs {
+            rot(&mut s.pos);
+        }
+        for c in &mut self.chests {
+            rot(&mut c.pos);
+        }
+        for s in &mut self.spawns {
+            for _ in 0..turns {
+                s.pos = [1.0 - s.pos[2], s.pos[1], s.pos[0]];
+            }
+        }
+    }
+
+    /// Adds another build's contents, moved by `d`.
+    pub fn merge(&mut self, mut other: Build, d: [i32; 3]) {
+        other.translate(d);
+        self.blocks.extend(other.blocks);
+        self.signs.extend(other.signs);
+        self.chests.extend(other.chests);
+        self.spawns.extend(other.spawns);
+    }
+
     /// Moves everything by `d`.
     pub fn translate(&mut self, d: [i32; 3]) {
         let mv = |p: &mut [i32; 3]| {
@@ -145,6 +186,40 @@ impl Build {
             }
         }
     }
+}
+
+const DIRS: [&str; 4] = ["north", "east", "south", "west"];
+
+fn turn_dir(d: &str, turns: u8) -> Option<&'static str> {
+    let i = DIRS.iter().position(|x| *x == d)?;
+    Some(DIRS[(i + turns as usize) % 4])
+}
+
+/// A block state turned a quarter clockwise `turns` times.
+pub fn rotate_state(s: BlockStr, turns: u8) -> BlockStr {
+    let turns = turns % 4;
+    let Some((block, rest)) = s.split_once('[') else { return s };
+    if turns == 0 {
+        return s;
+    }
+    let body = rest.trim_end_matches(']');
+    let props: Vec<String> = body
+        .split(',')
+        .filter_map(|kv| kv.split_once('='))
+        .map(|(k, v)| {
+            let (k, v) = (k.trim(), v.trim());
+            match k {
+                "facing" => format!("facing={}", turn_dir(v, turns).unwrap_or(v)),
+                "rotation" => format!("rotation={}", (v.parse::<u32>().unwrap_or(0) + 4 * turns as u32) % 16),
+                "axis" if turns % 2 == 1 && v != "y" => format!("axis={}", if v == "x" { "z" } else { "x" }),
+                _ => match turn_dir(k, turns) {
+                    Some(side) => format!("{side}={v}"),
+                    None => format!("{k}={v}"),
+                },
+            }
+        })
+        .collect();
+    intern(&format!("{block}[{}]", props.join(",")))
 }
 
 /// The dye colour name closest to an RGB colour, for wool, banners and candles.
@@ -214,5 +289,26 @@ mod tests {
         assert_eq!(nearest_dye(0xA12722), "red");
         assert_eq!(nearest_dye(0x1B3A8E), "blue");
         assert_eq!(wool("green"), "minecraft:green_wool");
+    }
+
+    #[test]
+    fn rotation_turns_positions_and_states() {
+        assert_eq!(rotate_state("minecraft:oak_door[facing=south,half=lower]", 1), "minecraft:oak_door[facing=west,half=lower]");
+        assert_eq!(rotate_state("minecraft:oak_sign[rotation=14]", 1), "minecraft:oak_sign[rotation=2]");
+        assert_eq!(rotate_state("minecraft:oak_log[axis=x]", 3), "minecraft:oak_log[axis=z]");
+        assert_eq!(rotate_state("minecraft:oak_log[axis=y]", 1), "minecraft:oak_log[axis=y]");
+        assert_eq!(rotate_state("minecraft:glass_pane[east=true,west=true]", 1), "minecraft:glass_pane[south=true,north=true]");
+        assert_eq!(rotate_state("minecraft:stone", 2), "minecraft:stone");
+        let mut b = Build::default();
+        b.set([0, 0, 3], "minecraft:ladder[facing=south]");
+        b.spawn([0, 1, 3], "minecraft:villager");
+        b.rotate(1);
+        // South of the origin turns to its west.
+        assert_eq!(b.blocks[0], ([-3, 0, 0], "minecraft:ladder[facing=west]"));
+        assert_eq!(b.spawns[0].pos, [-2.5, 1.0, 0.5]);
+        let mut full = Build::default();
+        full.set([2, 0, 1], "minecraft:stone");
+        full.rotate(4);
+        assert_eq!(full.blocks[0].0, [2, 0, 1]);
     }
 }
