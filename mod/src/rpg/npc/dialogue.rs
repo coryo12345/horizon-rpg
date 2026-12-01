@@ -379,7 +379,7 @@ fn rumour(npc: &Npc, scene: &Scene<'_>, rng: &mut Rng) -> String {
     near.truncate(8);
     let interesting: Vec<_> = near
         .iter()
-        .filter(|p| matches!(p.kind, PoiKind::BanditCamp | PoiKind::Ruin | PoiKind::MerchantCamp | PoiKind::Shrine | PoiKind::Inn | PoiKind::Watchtower))
+        .filter(|p| matches!(p.kind, PoiKind::BanditCamp | PoiKind::Ruin | PoiKind::MerchantCamp | PoiKind::Shrine | PoiKind::Inn | PoiKind::Watchtower | PoiKind::Dungeon))
         .collect();
     let Some(p) = rng.pick(&interesting) else {
         return local_gossip(npc, scene, rng);
@@ -399,6 +399,11 @@ fn rumour(npc: &Npc, scene: &Scene<'_>, rng: &mut Rng) -> String {
         PoiKind::Ruin => format!("There's an old ruin about {d} blocks {dir} of here. They say something's still buried in it."),
         PoiKind::MerchantCamp => format!("Traders have pitched their tents {d} blocks {dir}{on_road}. Strange wares, fair prices."),
         PoiKind::Shrine => format!("Pilgrims walk {d} blocks {dir} to an old shrine. They say it brings luck."),
+        PoiKind::Dungeon => {
+            let boss = crate::rpg::boss::Boss::of(scene.plan, p);
+            let delve = crate::rpg::world::build::dungeon::name(crate::rpg::boss::Boss::seed(scene.plan, p.id));
+            format!("There's a way down into {delve}, {d} blocks {dir} of here. They say {} waits at the bottom.", boss.name)
+        }
         PoiKind::Inn => format!("The {} inn lies {d} blocks {dir}{on_road}. Best stew in {}.", placement::poi_inn_name(scene.plan, p.id), kingdom_name(scene)),
         _ => format!("Our soldiers keep a watchtower {d} blocks {dir} of here."),
     }

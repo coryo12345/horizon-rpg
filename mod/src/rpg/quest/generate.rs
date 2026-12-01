@@ -25,6 +25,7 @@ pub fn poi_name(plan: &WorldPlan, p: &Poi) -> String {
         PoiKind::MerchantCamp => "the merchants' camp".into(),
         PoiKind::Shrine => "the wayside shrine".into(),
         PoiKind::Ruin => "the old ruin".into(),
+        PoiKind::Dungeon => crate::rpg::world::build::dungeon::name(crate::rpg::boss::Boss::seed(plan, p.id)),
         _ => "the old place".into(),
     }
 }
@@ -152,6 +153,20 @@ fn make(
             let mobs = BANDITS.mobs.iter().map(|m| m.to_string()).collect();
             let title = format!("Bandits to the {}", title_case(compass(here, camp.pos)));
             (Objective::Hunt { mobs, label: BANDITS.label.into(), count: n, near: Some(place) }, title, (BANDITS.value * n) as f64 + d / 10.0 + 40.0)
+        }
+        Template::Slay => {
+            let delve = *rng.pick(&near_pois(&[PoiKind::Dungeon]))?;
+            let boss = crate::rpg::boss::Boss::of(plan, delve);
+            let lair = crate::rpg::boss::Boss::lair(plan, delve);
+            let d = dist(delve.pos, here);
+            let name = poi_name(plan, delve);
+            fills.push(("{who}", boss.name.clone()));
+            fills.push(("{place}", name.clone()));
+            fills.push(("{dist}", about(d)));
+            fills.push(("{dir}", compass(here, delve.pos).into()));
+            let near = Place { name: name.clone(), pos: [lair[0], lair[2]], radius: 10 };
+            let title = format!("The Lord of {}", title_case(name.trim_start_matches("the ")));
+            (Objective::Hunt { mobs: vec![boss.kind.to_string()], label: boss.name.clone(), count: 1, near: Some(near) }, title, 120.0 + boss.level as f64 * 10.0 + d / 10.0)
         }
         Template::Deliver => {
             let mut others: Vec<&Settlement> = plan.settlements.iter().filter(|o| o.id != s.id && dist(o.center, here) < REACH).collect();

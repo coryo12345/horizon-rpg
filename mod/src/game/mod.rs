@@ -18,4 +18,5 @@ pub mod session;
 pub mod skills;
 pub mod spells;
 pub mod text;
+pub mod trials;
 pub mod worldgen;

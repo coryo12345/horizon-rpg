@@ -40,6 +40,8 @@ pub enum Template {
     Hunt(&'static MobGroup),
     /// Drive the bandits from a nearby camp.
     Clear,
+    /// Slay the boss at the bottom of a nearby delve.
+    Slay,
     /// Carry a letter to someone in another settlement.
     Deliver,
     /// Go and see one of these places.
@@ -74,6 +76,7 @@ pub fn templates(p: Profession) -> &'static [(Template, f64)] {
             (Gather(&["minecraft:candle", "minecraft:book", "minecraft:paper", "minecraft:glowstone_dust", "minecraft:honey_bottle"]), 2.0),
             (Hunt(&UNDEAD), 3.0),
             (Hunt(&WITCHES), 0.7),
+            (Slay, 0.8),
             (Explore(&[PoiKind::Shrine, PoiKind::Ruin]), 1.5),
             (Deliver, 1.0),
         ],
@@ -89,18 +92,20 @@ pub fn templates(p: Profession) -> &'static [(Template, f64)] {
             (Hunt(&SPIDERS), 1.0),
             (Hunt(&CREEPERS), 1.0),
             (Clear, 2.5),
+            (Slay, 1.2),
             (Explore(&[PoiKind::Watchtower, PoiKind::BanditCamp]), 1.0),
             (Practice(&[Skill::Swords, Skill::Archery, Skill::Defense]), 1.0),
         ],
         Profession::Scholar => &[
             (Gather(&["minecraft:book", "minecraft:paper", "minecraft:feather", "minecraft:ink_sac", "minecraft:amethyst_shard", "minecraft:lapis_lazuli", "minecraft:glowstone_dust"]), 2.5),
-            (Explore(&[PoiKind::Ruin, PoiKind::Shrine, PoiKind::Waystone]), 2.5),
+            (Explore(&[PoiKind::Ruin, PoiKind::Shrine, PoiKind::Waystone, PoiKind::Dungeon]), 2.5),
             (Practice(&[Skill::Magic, Skill::Alchemy]), 1.5),
             (Hunt(&SLIMES), 0.5),
             (Deliver, 1.0),
         ],
         Profession::Lord => &[
             (Clear, 3.0),
+            (Slay, 2.0),
             (Hunt(&WITCHES), 1.0),
             (Deliver, 2.0),
             (Explore(&[PoiKind::Watchtower, PoiKind::Ruin]), 1.0),
@@ -156,6 +161,9 @@ pub fn ask_body(t: &Template, p: Profession) -> &'static [&'static str] {
         (Template::Hunt(_), Profession::Farmer) => &["{thing} keep trampling the fields. Deal with {n} of them.", "I lose sleep over the {thing}. {n} fewer would help."],
         (Template::Hunt(_), _) => &["The {thing} are getting bold. Kill {n} of them.", "Something must be done about the {thing}. {n} would be a start."],
         (Template::Clear, _) => &["Bandits have made camp {dist} blocks {dir} of here. Drive them out: {n} of them should do it.", "Our trade suffers. There's a bandit camp {dist} blocks {dir}. Deal with {n} of the brutes."],
+        (Template::Slay, Profession::Priest) => &["{who} defiles {place}, {dist} blocks {dir} of here. Send it back to the dark.", "Evil festers below {place}. Its master, {who}, must fall."],
+        (Template::Slay, Profession::Lord) => &["{who} lairs beneath {place}, {dist} blocks {dir}. The realm will reward the one who ends it.", "I want {who} dead. You'll find it at the bottom of {place}, to the {dir}."],
+        (Template::Slay, _) => &["Folk who go into {place} don't come out. Something called {who} waits at the bottom. {dist} blocks {dir}.", "There's a delve {dist} blocks {dir}: {place}. Kill {who} and you'll be a hero."],
         (Template::Deliver, Profession::Innkeeper) => &["Take this letter to {who} in {where}. Fellow innkeeper, owes me a favour.", "Carry this to {who} in {where}, would you? It's about a debt."],
         (Template::Deliver, Profession::Lord) => &["This letter must reach {who} in {where}. Tell no one what it says.", "Carry my seal to {who} in {where}. The realm depends on it."],
         (Template::Deliver, _) => &["Would you take this letter to {who} in {where}? It's {dist} blocks {dir}.", "I've written to {who} in {where}. Could you carry it? Head {dir}."],

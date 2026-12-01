@@ -18,7 +18,7 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::new("rpg skills [target:player]"),
         Command::new("rpg popups <on:boolean>"),
         Command::new("rpg bar <slot:integer> <ability:word>"),
-        Command::new("rpg realm"),
+        Command::new("rpg realm [place:word]"),
         Command::new("rpg npcs"),
         Command::new("rpg delve"),
         Command::op("rpg gear [rarity:word] [level:integer]", ADMIN),
@@ -44,7 +44,7 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("skills") => skills(host, cmd, source_player),
         Some("popups") => popups(cmd, source_player),
         Some("bar") => bar(cmd, source_player),
-        Some("realm") => realm(host, source_player),
+        Some("realm") => realm(host, cmd, source_player),
         Some("npcs") => super::npc::report(host, source_player),
         Some("delve") => match source_player.and_then(|p| super::delves::describe_nearest(host, p)) {
             Some(s) => vec![text::colored(s, GREY)],
@@ -236,7 +236,7 @@ fn refill_mana(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> 
 }
 
 /// The kingdoms and settlements of this world, nearest first.
-fn realm(host: &mut dyn ServerHost, source: Option<PlayerRef>) -> Vec<Text> {
+fn realm(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
     let Some(player) = source else { return vec![text::colored("Players only.", RED)] };
     let Some(level) = player.level(host) else { return vec![] };
     let Some(seed) = level.seed(host) else { return vec![] };
@@ -279,11 +279,30 @@ fn realm(host: &mut dyn ServerHost, source: Option<PlayerRef>) -> Vec<Text> {
             lines.push(text::colored(format!("In {}: {}", s.name, notable.join(", ")), WHITE));
         }
     }
-    let mut pois: Vec<_> = plan.pois.iter().collect();
+    // `/rpg realm shrine`: just the nearest places of one kind.
+    let kind = match cmd.argument("place") {
+        Some(CommandArgumentValue::String(k)) => {
+            let k = k.to_lowercase().replace('_', " ");
+            match crate::rpg::world::plan::PoiKind::ALL.into_iter().find(|p| p.name() == k || (k == "dungeon" && p.name() == "delve")) {
+                Some(p) => Some(p),
+                None => {
+                    let names: Vec<_> = crate::rpg::world::plan::PoiKind::ALL.iter().map(|p| p.name().replace(' ', "_")).collect();
+                    return vec![text::colored(format!("Places: {}", names.join(", ")), RED)];
+                }
+            }
+        }
+        _ => None,
+    };
+    if kind.is_some() {
+        lines.truncate(0);
+    }
+    let mut pois: Vec<_> = plan.pois.iter().filter(|p| kind.is_none_or(|k| p.kind == k)).collect();
     pois.sort_by(|a, b| crate::rpg::world::plan::dist(a.pos, here).total_cmp(&crate::rpg::world::plan::dist(b.pos, here)));
     lines.push(text::colored("Nearest places:", WHITE));
-    for p in pois.iter().take(4) {
-        lines.push(text::colored(format!("  {} at {}, {}", p.kind.name(), p.pos[0], p.pos[1]), GREY));
+    for p in pois.iter().take(if kind.is_some() { 6 } else { 4 }) {
+        let d = crate::rpg::world::plan::dist(p.pos, here) as i32;
+        let dir = crate::rpg::npc::dialogue::compass(here, p.pos);
+        lines.push(text::colored(format!("  {} at {}, {} ({d} blocks {dir})", p.kind.name(), p.pos[0], p.pos[1]), GREY));
     }
     lines
 }

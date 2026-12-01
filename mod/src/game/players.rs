@@ -89,6 +89,7 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
     super::quests::on_tick(host);
     super::gear::on_tick(host);
     super::delves::on_tick(host);
+    super::trials::on_tick(host);
 
     let mut work = Vec::new();
     let mut mana_work = Vec::new();

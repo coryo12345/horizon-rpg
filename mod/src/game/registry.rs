@@ -49,6 +49,8 @@ struct Keys {
     ability_icons: Vec<ItemKey>,
     spell_icons: Vec<ItemKey>,
     tomes: Vec<ItemKey>,
+    /// Effects named by id at run time (shrine blessings).
+    named_effects: HashMap<String, EffectKey>,
     /// Items the mod names by id at run time (trade goods, coins), for drawing their icons.
     items: HashMap<String, ItemKey>,
     effects: Effects,
@@ -106,7 +108,13 @@ pub fn register(r: &mut dyn Registrar) {
     for id in ids.chain(["minecraft:paper", "minecraft:writable_book", "minecraft:compass"]) {
         items.insert(id.to_string(), r.item_key(id));
     }
-    let _ = KEYS.set(Keys { weapons, skill_icons, ability_icons, spell_icons, tomes, items, effects, particles });
+    let mut named_effects = HashMap::new();
+    for b in crate::rpg::trial::Blessing::ALL {
+        for (id, _) in b.effects() {
+            named_effects.insert(id.to_string(), r.effect_key(id));
+        }
+    }
+    let _ = KEYS.set(Keys { weapons, skill_icons, ability_icons, spell_icons, tomes, named_effects, items, effects, particles });
 }
 
 /// The combat skill an item trains, if it's a known weapon.
@@ -162,4 +170,9 @@ pub fn tome_school(item: ItemKey) -> Option<School> {
 /// The key of an item the mod knows by id (trade goods and coins).
 pub fn item(id: &str) -> Option<ItemKey> {
     KEYS.get()?.items.get(id).copied()
+}
+
+/// An effect the mod names by id (shrine blessings).
+pub fn effect(id: &str) -> Option<EffectKey> {
+    KEYS.get()?.named_effects.get(id).copied()
 }

@@ -18,6 +18,7 @@ pub mod npc;
 pub mod profile;
 pub mod quest;
 pub mod skills;
+pub mod trial;
 pub mod ui;
 pub mod world;
 pub mod util;

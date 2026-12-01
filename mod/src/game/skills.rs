@@ -273,3 +273,36 @@ pub fn on_entity_tame(host: &mut dyn ServerHost, event: &mut mod_api::EntityTame
         grant_if_earning(host, owner, Skill::Taming, sources::taming_xp(event.kind));
     }
 }
+
+/// Skilled gatherers break their blocks faster. Runs on both sides with the same profile (the
+/// client's is synced), so the client's prediction matches the server.
+pub fn on_break_speed(host: mod_api::HostSide<'_>, event: &mut mod_api::PlayerBreakSpeedEvent) -> Flow {
+    let (state, level_of): (Option<String>, Box<dyn Fn(Skill) -> Option<u32>>) = match host {
+        mod_api::HostSide::Server(host) => {
+            let uuid = session::lock().by_entity.get(&event.player).copied();
+            let state = uuid
+                .and_then(|u| host.player(u))
+                .and_then(|p| p.level(host))
+                .and_then(|l| l.block_state(host, event.pos))
+                .and_then(|st| host.block_state_string(st));
+            let levels = uuid.and_then(|u| session::lock().players.get(&u).map(|s| s.profile.skills.clone()));
+            (state, Box::new(move |skill| levels.as_ref().map(|l| l.level(skill))))
+        }
+        mod_api::HostSide::Client(host) => {
+            let local = host.local_player();
+            let state = local.and_then(|p| p.level(host)).and_then(|l| l.block_state(host, event.pos)).and_then(|st| host.block_state_string(st));
+            let me = local.map(|p| p.entity().id());
+            let levels = (me == Some(event.player)).then(|| super::client::state::lock().profile.as_ref().map(|p| p.skills.clone())).flatten();
+            (state, Box::new(move |skill| levels.as_ref().map(|l| l.level(skill))))
+        }
+    };
+    let Some(state) = state else { return Flow::Continue };
+    let Some(xp) = sources::block_xp(ParsedState::parse(&state).block) else { return Flow::Continue };
+    if !matches!(xp.skill, Skill::Mining | Skill::Woodcutting | Skill::Excavation) {
+        return Flow::Continue;
+    }
+    if let Some(level) = level_of(xp.skill) {
+        event.new_speed *= crate::rpg::skills::perks::break_speed_multiplier(level);
+    }
+    Flow::Continue
+}

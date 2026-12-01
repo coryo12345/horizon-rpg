@@ -6,8 +6,8 @@ build and test is `docs/DEVELOPMENT.md`.
 ## Where we are
 
 Phases 1–11 work in game: skills, abilities, magic, the generated realm, NPCs, quests,
-trading, delves with bosses, and affixed gear. Next: shrine trials, travellers on roads,
-NPC skins, then Phase 12 polish.
+trading, delves with bosses, and affixed gear. Next: travellers on roads, NPC skins, then
+Phase 12 polish.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -80,7 +80,6 @@ NPC skins, then Phase 12 polish.
       Not yet play-tested individually: the other 13 spells, tome drops from mobs.
 
 ### Next up
-- [ ] Break-speed passive (`player_break_speed`, both sides; client uses `client::state`).
 - [ ] Gear: wands/staves/robes with mana and spell power (custom attributes).
 - [x] **Phase 6: world plan core** (`rpg/world`). Terrain grid sampled through a
       `TerrainSampler` trait; procedural languages (5 families, narrowed per kingdom);
@@ -217,6 +216,18 @@ NPC skins, then Phase 12 polish.
       **Verified in game:** gatehouse shaft, rooms and corridors (hideout theme), boss spawn
       with bar, shockwave callout, death announcement, gear + tome drops.
 
+- [x] **Shrine trials** (core `rpg/trial.rs`, adapter `game/trials.rs`): right-click a wayside
+      shrine's altar (difficulty above peaceful) to summon 3–4 escalating waves around it, with
+      a yellow boss bar counting the wave; leave (24 blocks) or die and it's lost. Winning grants
+      a 10-minute blessing (Vigor, Fortune, Might or Swiftness), coins and sometimes gear; each
+      shrine once a day per player (`trials` in the profile). **Verified in game:** 3 waves,
+      "Trial won!", blessing and coins, refused again the same day.
+- [x] Delve quests: guards, priests and lords ask you to slay a named delve boss (a Hunt near
+      its lair); scholars send you to look at delves; rumours mention delves and their bosses.
+- [x] Break-speed passive (`player_break_speed`, both sides with the same synced profile):
+      Mining/Woodcutting/Excavation blocks break up to +40% faster. Compile-verified.
+- [x] `/rpg realm <place>` lists the nearest places of a kind (shrine, delve, inn, ...).
+
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
@@ -228,7 +239,7 @@ NPC skins, then Phase 12 polish.
 8. NPCs ✅ (skins, travellers pending)
 9. Quests ✅
 10. Economy ✅
-11. Adventure content ✅ (delves, bosses, gear; trials pending)
+11. Adventure content ✅ (delves, bosses, gear, shrine trials)
 12. Polish
 
 ## Known issues / notes
