@@ -308,6 +308,21 @@ balance, server guide), settlement walls and gates.
       only in front, Shadow Step behind and facing the target, invisible; Blizzard; Green Thumb
       wheat 0 → 2.
 
+- [x] **Review fixes; a third wave of abilities and spells.** Review of the last batch found
+      area abilities and spells hurting the mod's NPCs, villagers, golems and pets (now only
+      foes: `rpg/targeting.rs`); Fireball's and Blast Mining's real explosions hurting
+      bystanders and breaking builds (Fireball's blast is now only a show; Blast Mining breaks
+      Mining blocks only, as the player, never the ground under them). Effects that play out
+      over seconds run on a tested `Timeline` (`rpg/timeline.rs`, `game/pulses.rs`). New:
+      Whirlwind, Execute, Arrow Rain, Ground Pound, Rallying Cry (level 50 for the combat
+      skills), Clear Cut, Earthmover, Updraft, Harpoon; spells Meteor, Glacial Spike, Ball
+      Lightning, Call of the Wild (summoned wolves leave after their time, and any left by a
+      restart are sent away on load), Gravity Well, Soul Swap, Consecrate. Slot 5's default
+      key moved from B (Horizon's emote wheel) to R. **Verified in game:** every one of them;
+      villagers untouched by Whirlwind and Arrow Rain; Ground Pound without fall damage; the
+      chest beside a Blast Mining blast intact; placed leaves kept by Clear Cut; wolves at 40
+      health and gone after a restart.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

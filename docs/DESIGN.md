@@ -122,7 +122,7 @@ Effect  = Damage{amount, kind, radius} | Heal | Knockback | Launch{velocity} | T
 Abilities are *data* built from effect primitives, so new ones are cheap. Each primitive is
 implemented once in the adapter. Abilities scale with skill level, spell power and tier.
 
-**Ability bar:** 5 slots on the HUD (default keys `Z X C V B`, rebindable in Controls). Slot
+**Ability bar:** 5 slots on the HUD (default keys `Z X C V R`, rebindable in Controls). Slot
 contents are chosen in the Character screen. Cooldown sweeps and mana costs are drawn on the bar.
 `Shift+scroll`, or the bar keys while sneaking, cycle pages for more slots later.
 
@@ -318,7 +318,7 @@ Quest = Giver(tags) + Motive + Objective(s) + Reward + Text
 
 | Key (default) | Action |
 |---|---|
-| `Z X C V B` | ability bar slots 1–5 |
+| `Z X C V R` | ability bar slots 1–5 |
 | `K` | Character: skills, stats, ability bar setup |
 | `J` | Journal: quests |
 | `P` | Spellbook |

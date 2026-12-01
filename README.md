@@ -9,10 +9,12 @@ registry.
 * **Skills** (mcMMO-style): 15 skills level up as you play (mining, woodcutting, swords,
   archery, magic, ...), with passives such as double drops, faster breaking, crits, dodging and
   rolls.
-* **Abilities** on a five-slot bar: 19 in all (Leap, Dash, Super Breaker, Tree Feller, Blade
-  Flurry, Volley, Berserk, Shield Wall, Lunge, Piercing Shot, Shockwave, Blast Mining and more).
-  Most skills have a path of two: one at level 5, a second at level 25.
-* **Magic**: 21 spells in 7 schools (three per school) with tiers I–V, mana, spell tomes dropped by monsters,
+* **Abilities** on a five-slot bar: 28 in all (Leap, Dash, Super Breaker, Tree Feller, Blade
+  Flurry, Volley, Lunge, Piercing Shot, Blast Mining, Whirlwind, Execute, Arrow Rain, Ground
+  Pound, Rallying Cry, Harpoon and more). Every skill has a path: one ability at level 5, a
+  second around 25, and the combat skills a third at 50.
+* **Magic**: 28 spells in 7 schools (four per school: Meteor, Glacial Spike, Ball Lightning,
+  Call of the Wild, Gravity Well, Soul Swap, Consecrate and the rest) with tiers I–V, mana, spell tomes dropped by monsters,
   wands and staves that channel spell power.
 * **A generated realm**: every new world gets 3–5 kingdoms with their own languages, capitals,
   towns, villages and hamlets built from composed buildings, joined by roads with inns,
@@ -39,7 +41,7 @@ Progress and details: [docs/PROGRESS.md](docs/PROGRESS.md). Design:
 
 | Key | Action |
 |---|---|
-| `Z X C V B` | Ability bar slots 1–5 |
+| `Z X C V R` | Ability bar slots 1–5 |
 | `K` | Character sheet (skills and passives) |
 | `L` | Ability bar: put abilities and spells in slots |
 | `P` | Spellbook |

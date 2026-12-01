@@ -74,6 +74,7 @@ impl Hooks for Mod {
     fn level_tick_post(&self, host: HostSide<'_>, event: &mut LevelTickPostEvent) {
         if let HostSide::Server(host) = host {
             game::abilities::on_level_tick(host, event.level);
+            game::pulses::on_level_tick(host, event.level);
             game::worldgen::sync_saved_plan(host, event.level);
             game::npc::on_level_tick(host, event.level);
             if event.level.dimension().id(host).as_deref() == Some("minecraft:overworld") {
@@ -91,10 +92,14 @@ impl Hooks for Mod {
         game::npc::on_server_stopped();
         game::delves::on_server_stopped();
         game::trials::on_server_stopped();
+        game::pulses::on_server_stopped();
     }
 
-    fn entity_join_level(&self, _host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
+    fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         game::npc::on_join(event);
+        if event.kind == "minecraft:wolf" {
+            game::pulses::on_join(host, event.entity);
+        }
         Flow::Continue
     }
 

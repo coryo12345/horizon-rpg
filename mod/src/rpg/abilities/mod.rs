@@ -33,6 +33,15 @@ pub enum Ability {
     BlastMining,
     GreenThumb,
     AnglersFortune,
+    Whirlwind,
+    Execute,
+    ArrowRain,
+    GroundPound,
+    RallyingCry,
+    ClearCut,
+    Earthmover,
+    Updraft,
+    Harpoon,
 }
 
 /// How an ability plays out.
@@ -45,7 +54,7 @@ pub enum Kind {
 }
 
 impl Ability {
-    pub const ALL: [Ability; 19] = [
+    pub const ALL: [Ability; 28] = [
         Ability::Leap,
         Ability::Dash,
         Ability::SuperBreaker,
@@ -65,6 +74,15 @@ impl Ability {
         Ability::BlastMining,
         Ability::GreenThumb,
         Ability::AnglersFortune,
+        Ability::Whirlwind,
+        Ability::Execute,
+        Ability::ArrowRain,
+        Ability::GroundPound,
+        Ability::RallyingCry,
+        Ability::ClearCut,
+        Ability::Earthmover,
+        Ability::Updraft,
+        Ability::Harpoon,
     ];
 
     /// The permanent key, as saved on the ability bar and in cooldowns.
@@ -89,6 +107,15 @@ impl Ability {
             Ability::BlastMining => "blast_mining",
             Ability::GreenThumb => "green_thumb",
             Ability::AnglersFortune => "anglers_fortune",
+            Ability::Whirlwind => "whirlwind",
+            Ability::Execute => "execute",
+            Ability::ArrowRain => "arrow_rain",
+            Ability::GroundPound => "ground_pound",
+            Ability::RallyingCry => "rallying_cry",
+            Ability::ClearCut => "clear_cut",
+            Ability::Earthmover => "earthmover",
+            Ability::Updraft => "updraft",
+            Ability::Harpoon => "harpoon",
         }
     }
 
@@ -117,6 +144,15 @@ impl Ability {
             Ability::BlastMining => "Blast Mining",
             Ability::GreenThumb => "Green Thumb",
             Ability::AnglersFortune => "Angler's Fortune",
+            Ability::Whirlwind => "Whirlwind",
+            Ability::Execute => "Execute",
+            Ability::ArrowRain => "Arrow Rain",
+            Ability::GroundPound => "Ground Pound",
+            Ability::RallyingCry => "Rallying Cry",
+            Ability::ClearCut => "Clear Cut",
+            Ability::Earthmover => "Earthmover",
+            Ability::Updraft => "Updraft",
+            Ability::Harpoon => "Harpoon",
         }
     }
 
@@ -138,9 +174,18 @@ impl Ability {
             Ability::PiercingShot => "An arrow that passes through every foe in a line.",
             Ability::Shockwave => "Pound the ground: foes around you are hurled away and slowed.",
             Ability::SecondWind => "Catch your breath: recover health at once and regenerate.",
-            Ability::BlastMining => "Blow open the rock where you look. You're spared the blast.",
+            Ability::BlastMining => "Blow open the rock where you look: stone and ore around it break as if mined.",
             Ability::GreenThumb => "Crops around you shoot up several stages of growth.",
             Ability::AnglersFortune => "For a while, luck favours your line and catches teach twice as much.",
+            Ability::Whirlwind => "Spin like a blade-storm, cutting everything around you four times.",
+            Ability::Execute => "A finishing chop: triple damage to a foe below a third of its health.",
+            Ability::ArrowRain => "Arrows pour from the sky where you aim, wave after wave.",
+            Ability::GroundPound => "Leap high and slam down, flinging foes around your landing.",
+            Ability::RallyingCry => "Rally the players near you to fight harder, and draw every foe to yourself.",
+            Ability::ClearCut => "Strip the wild leaves around you in one sweep. Built leaves are left alone.",
+            Ability::Earthmover => "Bore a tunnel through dirt, sand and gravel where you look.",
+            Ability::Updraft => "A rush of wind lifts you high, then lets you drift down.",
+            Ability::Harpoon => "Spear your target and reel it in to you.",
         }
     }
 
@@ -163,7 +208,15 @@ impl Ability {
             Ability::Shockwave => Skill::Unarmed,
             Ability::BlastMining => Skill::Mining,
             Ability::GreenThumb => Skill::Farming,
-            Ability::AnglersFortune => Skill::Fishing,
+            Ability::AnglersFortune | Ability::Harpoon => Skill::Fishing,
+            Ability::Whirlwind => Skill::Swords,
+            Ability::Execute => Skill::Axes,
+            Ability::ArrowRain => Skill::Archery,
+            Ability::GroundPound => Skill::Unarmed,
+            Ability::RallyingCry => Skill::Defense,
+            Ability::ClearCut => Skill::Woodcutting,
+            Ability::Earthmover => Skill::Excavation,
+            Ability::Updraft => Skill::Acrobatics,
         }
     }
 
@@ -178,7 +231,12 @@ impl Ability {
             | Ability::Shockwave
             | Ability::SecondWind
             | Ability::BlastMining
-            | Ability::GreenThumb => 25,
+            | Ability::GreenThumb
+            | Ability::ClearCut
+            | Ability::Earthmover
+            | Ability::Harpoon => 25,
+            Ability::Updraft => 35,
+            Ability::Whirlwind | Ability::Execute | Ability::ArrowRain | Ability::GroundPound | Ability::RallyingCry => 50,
             _ => 5,
         }
     }
@@ -216,6 +274,15 @@ impl Ability {
             Ability::BlastMining => "minecraft:tnt",
             Ability::GreenThumb => "minecraft:bone_meal",
             Ability::AnglersFortune => "minecraft:tropical_fish",
+            Ability::Whirlwind => "minecraft:netherite_sword",
+            Ability::Execute => "minecraft:golden_axe",
+            Ability::ArrowRain => "minecraft:arrow",
+            Ability::GroundPound => "minecraft:mace",
+            Ability::RallyingCry => "minecraft:goat_horn",
+            Ability::ClearCut => "minecraft:oak_leaves",
+            Ability::Earthmover => "minecraft:iron_shovel",
+            Ability::Updraft => "minecraft:phantom_membrane",
+            Ability::Harpoon => "minecraft:lead",
         }
     }
 
@@ -231,6 +298,11 @@ impl Ability {
             Ability::BlastMining => 60,
             Ability::SecondWind => 120,
             Ability::AnglersFortune => 300,
+            Ability::Harpoon => 8,
+            Ability::Updraft => 15,
+            Ability::Whirlwind | Ability::Execute | Ability::GroundPound | Ability::Earthmover => 20,
+            Ability::ArrowRain | Ability::ClearCut => 30,
+            Ability::RallyingCry => 90,
             Ability::BladeFlurry | Ability::SkullSplitter => 12,
             Ability::Volley => 15,
             Ability::BountifulHarvest => 60,
@@ -256,9 +328,9 @@ impl Ability {
         6.0 + level.min(100) as f32 / 8.0
     }
 
-    /// Blast Mining's explosion power (TNT is 4).
-    pub fn blast_power(level: u32) -> f32 {
-        2.0 + level.min(100) as f32 / 50.0
+    /// How far Blast Mining reaches into the rock, in blocks.
+    pub fn blast_radius(level: u32) -> f64 {
+        1.5 + level.min(100) as f64 / 50.0
     }
 
     /// Growth stages Green Thumb adds to each crop.
@@ -276,8 +348,43 @@ impl Ability {
             Ability::HurlAxe => 7.0 + level as f32 / 10.0,
             Ability::PiercingShot => 8.0 + level as f32 / 10.0,
             Ability::Shockwave => 4.0 + level as f32 / 15.0,
+            Ability::Whirlwind => 3.0 + level as f32 / 20.0,
+            Ability::Execute => 8.0 + level as f32 / 8.0,
+            Ability::ArrowRain => 4.0 + level as f32 / 25.0,
+            Ability::GroundPound => 6.0 + level as f32 / 12.0,
+            Ability::Harpoon => 3.0 + level as f32 / 20.0,
             _ => 0.0,
         }
+    }
+
+    /// Execute's damage against a foe at `health_frac` of its health: triple below a third.
+    pub fn execute_damage(level: u32, health_frac: f32) -> f32 {
+        let base = Ability::Execute.damage(level);
+        if health_frac < 1.0 / 3.0 { base * 3.0 } else { base }
+    }
+
+    /// Whirlwind's spins, a few ticks apart.
+    pub const WHIRLWIND_SPINS: u32 = 4;
+
+    /// Arrow Rain: waves, and arrows in each.
+    pub const ARROW_RAIN_WAVES: u32 = 5;
+    pub fn arrow_rain_arrows(level: u32) -> u32 {
+        3 + level.min(100) / 25
+    }
+
+    /// Clear Cut's reach, in blocks.
+    pub fn clear_cut_radius(level: u32) -> f64 {
+        4.0 + level.min(100) as f64 / 25.0
+    }
+
+    /// How deep Earthmover bores.
+    pub fn earthmover_depth(level: u32) -> u32 {
+        4 + level.min(100) / 20
+    }
+
+    /// How long Rallying Cry's blessing lasts, in ticks.
+    pub fn rally_ticks(level: u32) -> i32 {
+        ((8 + level.min(100) / 10) as u64 * TPS) as i32
     }
 
     /// Arrows loosed by Volley.
@@ -385,6 +492,8 @@ mod tests {
         assert_eq!(Ability::Leap.duration_ticks(100), 0);
         assert!(Ability::BladeFlurry.damage(100) > Ability::BladeFlurry.damage(0));
         assert_eq!(Ability::volley_arrows(100), 7);
+        assert_eq!(Ability::blast_radius(25), 2.0);
+        assert_eq!(Ability::blast_radius(500), 3.5);
     }
 
     #[test]
@@ -393,10 +502,17 @@ mod tests {
         assert_eq!(Ability::unlocked_between(Skill::Mining, 4, 5), vec![Ability::SuperBreaker]);
         assert_eq!(Ability::unlocked_between(Skill::Mining, 5, 50), vec![Ability::BlastMining]);
         assert!(Ability::unlocked_between(Skill::Mining, 25, 100).is_empty());
-        // Most combat and gathering skills have a path of two abilities.
-        for skill in [Skill::Mining, Skill::Farming, Skill::Swords, Skill::Axes, Skill::Archery, Skill::Unarmed, Skill::Defense, Skill::Acrobatics] {
+        // Every gathering skill has a path of two; combat skills and Acrobatics three, the
+        // last at level 50.
+        for skill in [Skill::Mining, Skill::Farming, Skill::Woodcutting, Skill::Excavation, Skill::Fishing] {
             assert_eq!(Ability::of_skill(skill).count(), 2, "{skill:?}");
         }
+        for skill in [Skill::Swords, Skill::Axes, Skill::Archery, Skill::Unarmed, Skill::Defense, Skill::Acrobatics] {
+            assert_eq!(Ability::of_skill(skill).count(), 3, "{skill:?}");
+        }
+        assert_eq!(Ability::unlocked_between(Skill::Swords, 25, 50), vec![Ability::Whirlwind]);
+        assert_eq!(Ability::execute_damage(0, 0.2), 24.0);
+        assert_eq!(Ability::execute_damage(0, 0.9), 8.0);
         assert_eq!(Ability::AnglersFortune.duration_ticks(0), 1200);
         assert!(Ability::Leap.unlocked(&SkillSet::default()));
     }

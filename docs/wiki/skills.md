@@ -36,7 +36,7 @@ Fell trees. More logs, and in time, whole trees at once. *(Gathering)*
 
 XP from: every natural log and wood block (8), crimson stem (8), warped stem (8), mushroom stem (6), brown mushroom block (4), red mushroom block (4).
 
-Abilities: [Tree Feller](abilities.md) at 5.
+Abilities: [Tree Feller](abilities.md) at 5, [Clear Cut](abilities.md) at 25.
 
 ## Excavation
 
@@ -49,7 +49,7 @@ Dig dirt, sand and gravel. Unearth buried treasure. *(Gathering)*
 
 XP from: dirt (3), grass block (3), coarse dirt (3), rooted dirt (3), podzol (4), mycelium (5), dirt path (2), farmland (2), mud (3), muddy mangrove roots (3), sand (3), red sand (3), suspicious sand (15), gravel (4), suspicious gravel (15), clay (8), soul sand (4), soul soil (4), snow block (2).
 
-Abilities: [Giga Drill](abilities.md) at 5.
+Abilities: [Giga Drill](abilities.md) at 5, [Earthmover](abilities.md) at 25.
 
 ## Farming
 
@@ -72,7 +72,7 @@ Catch fish. Better treasure and quicker bites. *(Gathering)*
 |---|---|---|---|
 | Treasure Chance | 7.5% | 15.0% | 30.0% |
 
-Abilities: [Angler's Fortune](abilities.md) at 5.
+Abilities: [Angler's Fortune](abilities.md) at 5, [Harpoon](abilities.md) at 25.
 
 ## Swords
 
@@ -83,7 +83,7 @@ Fight with swords. Critical strikes and bleeding wounds. *(Combat)*
 | Damage | +6.2% | +12.5% | +25.0% |
 | Critical Strike | 3.0% | 6.0% | 12.0% |
 
-Abilities: [Blade Flurry](abilities.md) at 5, [Lunge](abilities.md) at 25.
+Abilities: [Blade Flurry](abilities.md) at 5, [Lunge](abilities.md) at 25, [Whirlwind](abilities.md) at 50.
 
 ## Axes
 
@@ -94,7 +94,7 @@ Fight with axes. Armor-piercing blows and cleaves. *(Combat)*
 | Damage | +6.2% | +12.5% | +25.0% |
 | Armor Pierce | +0.8 | +1.5 | +3.0 |
 
-Abilities: [Skull Splitter](abilities.md) at 5, [Hurl Axe](abilities.md) at 25.
+Abilities: [Skull Splitter](abilities.md) at 5, [Hurl Axe](abilities.md) at 25, [Execute](abilities.md) at 50.
 
 ## Archery
 
@@ -105,7 +105,7 @@ Hit with bows and crossbows. Longer shots earn more. *(Combat)*
 | Damage | +6.2% | +12.5% | +25.0% |
 | Arrow Retrieval | 7.5% | 15.0% | 30.0% |
 
-Abilities: [Volley](abilities.md) at 5, [Piercing Shot](abilities.md) at 25.
+Abilities: [Volley](abilities.md) at 5, [Piercing Shot](abilities.md) at 25, [Arrow Rain](abilities.md) at 50.
 
 ## Unarmed
 
@@ -115,7 +115,7 @@ Fight barehanded. Heavier fists and berserk fury. *(Combat)*
 |---|---|---|---|
 | Bonus Damage | +1.0 | +2.0 | +4.0 |
 
-Abilities: [Berserk](abilities.md) at 5, [Shockwave](abilities.md) at 25.
+Abilities: [Berserk](abilities.md) at 5, [Shockwave](abilities.md) at 25, [Ground Pound](abilities.md) at 50.
 
 ## Defense
 
@@ -125,7 +125,7 @@ Take hits and live. Shrug off damage and knockback. *(Combat)*
 |---|---|---|---|
 | Damage Reduction | 3.8% | 7.5% | 15.0% |
 
-Abilities: [Shield Wall](abilities.md) at 5, [Second Wind](abilities.md) at 25.
+Abilities: [Shield Wall](abilities.md) at 5, [Second Wind](abilities.md) at 25, [Rallying Cry](abilities.md) at 50.
 
 ## Acrobatics
 
@@ -137,7 +137,7 @@ Fall and run. Roll out of falls, dodge, leap and dash. *(Movement)*
 | Graceful Roll | 20.0% | 40.0% | 80.0% |
 | Dodge | 2.0% | 4.0% | 8.0% |
 
-Abilities: [Leap](abilities.md) at 0, [Dash](abilities.md) at 20.
+Abilities: [Leap](abilities.md) at 0, [Dash](abilities.md) at 20, [Updraft](abilities.md) at 35.
 
 ## Magic
 

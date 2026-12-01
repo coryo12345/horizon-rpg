@@ -21,6 +21,8 @@ pub struct Effects {
     pub glowing: EffectKey,
     pub invisibility: EffectKey,
     pub luck: EffectKey,
+    pub slow_falling: EffectKey,
+    pub blindness: EffectKey,
 }
 
 /// Particles the mod sends.
@@ -42,6 +44,8 @@ pub struct Particles {
     pub soul: ParticleKey,
     pub smoke: ParticleKey,
     pub explosion: ParticleKey,
+    pub lava: ParticleKey,
+    pub large_smoke: ParticleKey,
 }
 
 struct Keys {
@@ -83,6 +87,8 @@ pub fn register(r: &mut dyn Registrar) {
         glowing: r.effect_key("minecraft:glowing"),
         invisibility: r.effect_key("minecraft:invisibility"),
         luck: r.effect_key("minecraft:luck"),
+        slow_falling: r.effect_key("minecraft:slow_falling"),
+        blindness: r.effect_key("minecraft:blindness"),
     };
     let particles = Particles {
         cloud: r.particle_key("minecraft:cloud"),
@@ -102,6 +108,8 @@ pub fn register(r: &mut dyn Registrar) {
         soul: r.particle_key("minecraft:soul"),
         smoke: r.particle_key("minecraft:large_smoke"),
         explosion: r.particle_key("minecraft:explosion"),
+        lava: r.particle_key("minecraft:lava"),
+        large_smoke: r.particle_key("minecraft:large_smoke"),
     };
     let spell_icons = Spell::ALL.iter().map(|s| r.item_key(s.icon_item())).collect();
     let tomes = School::ALL.iter().map(|s| r.item_key(&s.tome_item())).collect();

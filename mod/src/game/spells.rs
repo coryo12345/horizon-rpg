@@ -1,10 +1,11 @@
 //! Spells in the world. Targeted spells are hitscan rays (they can't grief terrain or miss on
 //! lag), drawn with particle trails; area spells use the same target search as abilities.
 use super::abilities::Ctx;
+use super::pulses::{self, Pulse};
 use super::registry;
 use crate::rpg::magic::Spell;
 use mod_api::{
-    ActiveEffect, ClipBlock, ClipFluid, EntityRef, ExplosionInteraction, ExplosionSettings, ParticleKey, PlayerRef,
+    ActiveEffect, ClipBlock, ClipFluid, EntityRef, ParticleKey, PlayerRef,
     ServerHost,
 };
 
@@ -12,7 +13,7 @@ use mod_api::{
 const MAGIC: &str = "minecraft:indirect_magic";
 
 /// Undead take double from Smite.
-fn is_undead(kind: &str) -> bool {
+pub(crate) fn is_undead(kind: &str) -> bool {
     matches!(
         kind,
         "minecraft:zombie"
@@ -49,15 +50,10 @@ pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8
             let at = ray(host, &ctx, spell.range(tier), px.flame).map(|(_, at)| at).or_else(|| ray_point(host, &ctx, spell.range(tier)));
             if let Some(at) = at {
                 let radius = 2.0 + 0.5 * tier as f64;
-                let _ = ctx.level.explode(
-                    host,
-                    Some(ctx.entity),
-                    at,
-                    1.0,
-                    false,
-                    ExplosionInteraction::None,
-                    ExplosionSettings::default(),
-                );
+                // A show of a blast only: the spell itself picks who burns, so no villager,
+                // pet or caster is caught in it.
+                ctx.particles_at(host, px.explosion, at, 1, 0.0);
+                ctx.level.play_sound(host, "minecraft:entity.generic.explode", at, mod_api::SoundSource::Players, 1.0, 1.1);
                 for e in around(host, &ctx, at, radius) {
                     hurt(host, &ctx, e, power);
                     e.set_remaining_fire_ticks(host, 60);
@@ -231,6 +227,40 @@ pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8
             ctx.sound(host, "minecraft:block.amethyst_block.resonate", 1.6);
         }
         Spell::ShadowStep => shadow_step(host, &ctx, spell, tier, power),
+        Spell::SoulSwap => soul_swap(host, &ctx, spell, tier, power),
+        Spell::Meteor | Spell::GravityWell => {
+            let range = spell.range(tier);
+            let trail = if spell == Spell::Meteor { px.flame } else { px.portal };
+            let Some(at) = ray(host, &ctx, range, trail).map(|(_, at)| at).or_else(|| ray_point(host, &ctx, range)) else { return };
+            let (player, radius) = (ctx.player.uuid(), spell.area_radius(tier));
+            let pulse = if spell == Spell::Meteor {
+                Pulse::Meteor { player, at, power, radius, step: 0 }
+            } else {
+                Pulse::Well { player, at, radius, power, left: spell.pulses(tier) }
+            };
+            pulses::schedule(host, ctx.level, 0, pulse);
+        }
+        Spell::GlacialSpike => {
+            let dir = ctx.flat_look();
+            let left = (spell.range(tier) / 1.5).ceil() as u32;
+            pulses::schedule(host, ctx.level, 0, Pulse::Spikes { player: ctx.player.uuid(), pos: ctx.pos, dir, power, slow: duration, left, hit: Vec::new() });
+            ctx.sound(host, "minecraft:entity.player.hurt_freeze", 1.4);
+        }
+        Spell::BallLightning => {
+            let [ex, ey, ez] = ctx.eye();
+            let [lx, ly, lz] = ctx.look;
+            let pos = [ex + lx, ey + ly, ez + lz];
+            pulses::schedule(host, ctx.level, 0, Pulse::Orb { player: ctx.player.uuid(), pos, dir: ctx.look, power, left: spell.pulses(tier) });
+            ctx.sound(host, "minecraft:item.trident.thunder", 1.6);
+        }
+        Spell::CallOfTheWild => {
+            pulses::schedule(host, ctx.level, 0, Pulse::Wolves { player: ctx.player.uuid(), count: Spell::wolves(tier), life: duration, tier });
+        }
+        Spell::Consecrate => {
+            let pulse = Pulse::Hallow { player: ctx.player.uuid(), at: ctx.pos, radius: spell.area_radius(tier), power, left: spell.pulses(tier) };
+            pulses::schedule(host, ctx.level, 0, pulse);
+            ctx.sound(host, "minecraft:block.bell.use", 0.8);
+        }
         Spell::Radiance => {
             let r = spell.range(tier);
             for e in around(host, &ctx, ctx.pos, r) {
@@ -293,12 +323,40 @@ fn shadow_step(host: &mut dyn ServerHost, ctx: &Ctx, spell: Spell, tier: u8, pow
     }
 }
 
+/// Soul Swap: trade places with the target; it's left blind and slowed.
+fn soul_swap(host: &mut dyn ServerHost, ctx: &Ctx, spell: Spell, tier: u8, power: f32) {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return };
+    let Some((target, _)) = ray(host, ctx, spell.range(tier), px.portal) else {
+        ctx.sound(host, "minecraft:entity.enderman.ambient", 1.4);
+        return;
+    };
+    let Some(there) = target.position(host) else { return };
+    let here = ctx.pos;
+    // Arrive facing where the target now stands.
+    let yaw = ((here[2] - there[2]).atan2(here[0] - there[0]).to_degrees() - 90.0) as f32;
+    if !ctx.entity.teleport_to(host, there, Some([yaw, 0.0])) {
+        return;
+    }
+    target.teleport_to(host, here, None);
+    hurt(host, ctx, target, power);
+    if let Some(living) = host.living(target) {
+        let d = spell.duration_ticks(tier);
+        living.add_effect(host, &ActiveEffect::new(fx.blindness, d, 0, false, true, true));
+        living.add_effect(host, &ActiveEffect::new(fx.slowness, d, 1, false, true, true));
+    }
+    for p in [here, there] {
+        ctx.particles_at(host, px.portal, [p[0], p[1] + 1.0, p[2]], 30, 0.4);
+        ctx.particles_at(host, px.soul, [p[0], p[1] + 1.0, p[2]], 8, 0.3);
+        ctx.level.play_sound(host, "minecraft:entity.enderman.teleport", p, mod_api::SoundSource::Players, 0.8, 0.8);
+    }
+}
+
 /// Hurts `target` with magic as the caster. True when the hit landed.
-fn hurt(host: &mut dyn ServerHost, ctx: &Ctx, target: EntityRef, damage: f32) -> bool {
+pub(crate) fn hurt(host: &mut dyn ServerHost, ctx: &Ctx, target: EntityRef, damage: f32) -> bool {
     target.hurt(host, MAGIC, damage, Some(ctx.entity), Some(ctx.entity)) == Some(true)
 }
 
-/// The first living, non-player entity along the caster's aim within `range`, stopped by
+/// The first foe along the caster's aim within `range`, stopped by
 /// blocks. Draws a particle trail to it (or to where the ray ended).
 pub(crate) fn ray(host: &mut dyn ServerHost, ctx: &Ctx, range: f64, trail: ParticleKey) -> Option<(EntityRef, [f64; 3])> {
     let (to, hits) = aim(host, ctx, range);
@@ -316,7 +374,7 @@ pub(crate) fn line(host: &mut dyn ServerHost, ctx: &Ctx, range: f64, trail: Part
     hits
 }
 
-/// Where the aim ends (a block or full range), and the living non-players along it.
+/// Where the aim ends (a block or full range), and the foes along it.
 fn aim(host: &dyn ServerHost, ctx: &Ctx, range: f64) -> ([f64; 3], Vec<(EntityRef, [f64; 3])>) {
     let from = ctx.eye();
     let mut to = [from[0] + ctx.look[0] * range, from[1] + ctx.look[1] * range, from[2] + ctx.look[2] * range];
@@ -330,7 +388,7 @@ fn aim(host: &dyn ServerHost, ctx: &Ctx, range: f64) -> ([f64; 3], Vec<(EntityRe
         .ray_trace_entities(host, from, to, 0.3, Some(ctx.entity))
         .unwrap_or_default()
         .into_iter()
-        .filter(|h| host.living(h.entity).is_some() && !h.entity.kind(host).is_some_and(|k| k.id(host) == "minecraft:player"))
+        .filter(|h| super::abilities::is_foe(host, h.entity))
         .map(|h| (h.entity, h.location))
         .collect();
     (to, hits)
@@ -344,18 +402,14 @@ pub(crate) fn ray_point(host: &dyn ServerHost, ctx: &Ctx, range: f64) -> Option<
     (!hit.miss).then_some(hit.location)
 }
 
-/// Living, non-player entities within `radius` of a point.
-fn around(host: &dyn ServerHost, ctx: &Ctx, at: [f64; 3], radius: f64) -> Vec<EntityRef> {
+/// Foes (see `abilities::is_foe`) within `radius` of a point.
+pub(crate) fn around(host: &dyn ServerHost, ctx: &Ctx, at: [f64; 3], radius: f64) -> Vec<EntityRef> {
     let [x, y, z] = at;
     ctx.level
         .entities_in(host, [x - radius, y - radius, z - radius], [x + radius, y + radius, z + radius])
         .unwrap_or_default()
         .into_iter()
-        .filter(|e| {
-            e.id() != ctx.entity.id()
-                && host.living(*e).is_some()
-                && !e.kind(host).is_some_and(|k| k.id(host) == "minecraft:player")
-        })
+        .filter(|e| e.id() != ctx.entity.id() && super::abilities::is_foe(host, *e))
         .collect()
 }
 

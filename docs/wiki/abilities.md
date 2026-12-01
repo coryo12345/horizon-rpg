@@ -22,6 +22,15 @@ Abilities unlock as skills level, and go on the five-slot ability bar (arrange i
 | Piercing Shot | Archery | 25 | 14s / 11s | An arrow that passes through every foe in a line. |
 | Shockwave | Unarmed | 25 | 14s / 11s | Pound the ground: foes around you are hurled away and slowed. |
 | Second Wind | Defense | 25 | 112s / 90s | Catch your breath: recover health at once and regenerate. |
-| Blast Mining | Mining | 25 | 56s / 45s | Blow open the rock where you look. You're spared the blast. |
+| Blast Mining | Mining | 25 | 56s / 45s | Blow open the rock where you look: stone and ore around it break as if mined. |
 | Green Thumb | Farming | 25 | 42s / 33s | Crops around you shoot up several stages of growth. |
 | Angler's Fortune | Fishing | 5 | 296s / 225s | For a while, luck favours your line and catches teach twice as much. |
+| Whirlwind | Swords | 50 | 17s / 15s | Spin like a blade-storm, cutting everything around you four times. |
+| Execute | Axes | 50 | 17s / 15s | A finishing chop: triple damage to a foe below a third of its health. |
+| Arrow Rain | Archery | 50 | 26s / 22s | Arrows pour from the sky where you aim, wave after wave. |
+| Ground Pound | Unarmed | 50 | 17s / 15s | Leap high and slam down, flinging foes around your landing. |
+| Rallying Cry | Defense | 50 | 78s / 67s | Rally the players near you to fight harder, and draw every foe to yourself. |
+| Clear Cut | Woodcutting | 25 | 28s / 22s | Strip the wild leaves around you in one sweep. Built leaves are left alone. |
+| Earthmover | Excavation | 25 | 18s / 15s | Bore a tunnel through dirt, sand and gravel where you look. |
+| Updraft | Acrobatics | 35 | 13s / 11s | A rush of wind lifts you high, then lets you drift down. |
+| Harpoon | Fishing | 25 | 7s / 6s | Spear your target and reel it in to you. |

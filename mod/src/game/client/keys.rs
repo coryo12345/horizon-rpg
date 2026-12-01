@@ -13,7 +13,8 @@ pub const LOADOUT: &str = "loadout";
 pub const MAP: &str = "map";
 /// Ability bar slots, in order.
 pub const SLOTS: [&str; BAR_SLOTS] = ["ability_1", "ability_2", "ability_3", "ability_4", "ability_5"];
-const SLOT_KEYS: [&str; BAR_SLOTS] = ["z", "x", "c", "v", "b"];
+// Slot 5 was B, which Horizon itself uses for its emote wheel.
+const SLOT_KEYS: [&str; BAR_SLOTS] = ["z", "x", "c", "v", "r"];
 
 const CATEGORY: &str = "Horizon RPG";
 

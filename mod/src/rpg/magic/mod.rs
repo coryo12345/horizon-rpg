@@ -102,13 +102,20 @@ pub enum Spell {
     ArcaneBarrage,
     ShadowStep,
     Radiance,
+    Meteor,
+    GlacialSpike,
+    BallLightning,
+    CallOfTheWild,
+    GravityWell,
+    SoulSwap,
+    Consecrate,
 }
 
 /// The highest tier a spell reaches.
 pub const MAX_TIER: u8 = 5;
 
 impl Spell {
-    pub const ALL: [Spell; 21] = [
+    pub const ALL: [Spell; 28] = [
         Spell::Firebolt,
         Spell::Fireball,
         Spell::FlameWave,
@@ -130,6 +137,13 @@ impl Spell {
         Spell::ArcaneBarrage,
         Spell::ShadowStep,
         Spell::Radiance,
+        Spell::Meteor,
+        Spell::GlacialSpike,
+        Spell::BallLightning,
+        Spell::CallOfTheWild,
+        Spell::GravityWell,
+        Spell::SoulSwap,
+        Spell::Consecrate,
     ];
 
     /// The permanent key, as saved in spellbooks and tomes.
@@ -156,6 +170,13 @@ impl Spell {
             Spell::ArcaneBarrage => "arcane_barrage",
             Spell::ShadowStep => "shadow_step",
             Spell::Radiance => "radiance",
+            Spell::Meteor => "meteor",
+            Spell::GlacialSpike => "glacial_spike",
+            Spell::BallLightning => "ball_lightning",
+            Spell::CallOfTheWild => "call_of_the_wild",
+            Spell::GravityWell => "gravity_well",
+            Spell::SoulSwap => "soul_swap",
+            Spell::Consecrate => "consecrate",
         }
     }
 
@@ -191,18 +212,25 @@ impl Spell {
             Spell::ArcaneBarrage => "Arcane Barrage",
             Spell::ShadowStep => "Shadow Step",
             Spell::Radiance => "Radiance",
+            Spell::Meteor => "Meteor",
+            Spell::GlacialSpike => "Glacial Spike",
+            Spell::BallLightning => "Ball Lightning",
+            Spell::CallOfTheWild => "Call of the Wild",
+            Spell::GravityWell => "Gravity Well",
+            Spell::SoulSwap => "Soul Swap",
+            Spell::Consecrate => "Consecrate",
         }
     }
 
     pub const fn school(self) -> School {
         match self {
-            Spell::Firebolt | Spell::Fireball | Spell::FlameWave => School::Pyromancy,
-            Spell::IceShard | Spell::FrostNova | Spell::Blizzard => School::Cryomancy,
-            Spell::Gust | Spell::ChainLightning | Spell::Tempest => School::Storm,
-            Spell::Heal | Spell::Entangle | Spell::Rejuvenate => School::Nature,
-            Spell::Blink | Spell::ManaShield | Spell::ArcaneBarrage => School::Arcane,
-            Spell::LifeDrain | Spell::WitherBolt | Spell::ShadowStep => School::Shadow,
-            Spell::Smite | Spell::Sanctuary | Spell::Radiance => School::Holy,
+            Spell::Firebolt | Spell::Fireball | Spell::FlameWave | Spell::Meteor => School::Pyromancy,
+            Spell::IceShard | Spell::FrostNova | Spell::Blizzard | Spell::GlacialSpike => School::Cryomancy,
+            Spell::Gust | Spell::ChainLightning | Spell::Tempest | Spell::BallLightning => School::Storm,
+            Spell::Heal | Spell::Entangle | Spell::Rejuvenate | Spell::CallOfTheWild => School::Nature,
+            Spell::Blink | Spell::ManaShield | Spell::ArcaneBarrage | Spell::GravityWell => School::Arcane,
+            Spell::LifeDrain | Spell::WitherBolt | Spell::ShadowStep | Spell::SoulSwap => School::Shadow,
+            Spell::Smite | Spell::Sanctuary | Spell::Radiance | Spell::Consecrate => School::Holy,
         }
     }
 
@@ -229,6 +257,13 @@ impl Spell {
             Spell::ArcaneBarrage => "Bolts of force seek out several foes in front of you.",
             Spell::ShadowStep => "Step through the shadows behind your target and strike, unseen.",
             Spell::Radiance => "Holy light bursts from you, searing foes (undead most) and mending you.",
+            Spell::Meteor => "Call a burning star down where you aim. It lands a moment later.",
+            Spell::GlacialSpike => "A line of ice spikes bursts from the ground, tossing foes into the air.",
+            Spell::BallLightning => "A crackling orb drifts ahead, zapping every foe it passes.",
+            Spell::CallOfTheWild => "Wolves answer your call and fight at your side for a while.",
+            Spell::GravityWell => "A rift where you aim drags foes into it, then bursts.",
+            Spell::SoulSwap => "Trade places with your target, leaving it dazed and blind.",
+            Spell::Consecrate => "Hallow the ground at your feet: foes on it burn, allies on it mend.",
         }
     }
 
@@ -256,6 +291,13 @@ impl Spell {
             Spell::ArcaneBarrage => "minecraft:echo_shard",
             Spell::ShadowStep => "minecraft:ink_sac",
             Spell::Radiance => "minecraft:glowstone_dust",
+            Spell::Meteor => "minecraft:fire_coral",
+            Spell::GlacialSpike => "minecraft:packed_ice",
+            Spell::BallLightning => "minecraft:heart_of_the_sea",
+            Spell::CallOfTheWild => "minecraft:bone",
+            Spell::GravityWell => "minecraft:ender_eye",
+            Spell::SoulSwap => "minecraft:soul_lantern",
+            Spell::Consecrate => "minecraft:bell",
         }
     }
 
@@ -264,6 +306,11 @@ impl Spell {
         let base = match self {
             Spell::Firebolt | Spell::IceShard => 12.0,
             Spell::Gust | Spell::Blink | Spell::Entangle => 15.0,
+            Spell::SoulSwap => 20.0,
+            Spell::GlacialSpike => 25.0,
+            Spell::BallLightning | Spell::GravityWell => 40.0,
+            Spell::Meteor | Spell::Consecrate => 45.0,
+            Spell::CallOfTheWild => 50.0,
             Spell::Heal | Spell::LifeDrain | Spell::ShadowStep => 20.0,
             Spell::FlameWave | Spell::FrostNova | Spell::WitherBolt | Spell::Smite | Spell::ArcaneBarrage => 25.0,
             Spell::Fireball | Spell::ChainLightning | Spell::ManaShield | Spell::Radiance | Spell::Rejuvenate => 30.0,
@@ -280,8 +327,13 @@ impl Spell {
             Spell::Blink | Spell::Entangle | Spell::WitherBolt | Spell::ArcaneBarrage => 4.0,
             Spell::Smite | Spell::FlameWave => 5.0,
             Spell::Fireball | Spell::ChainLightning | Spell::FrostNova | Spell::Heal | Spell::ShadowStep => 6.0,
-            Spell::Radiance => 8.0,
+            Spell::Radiance | Spell::SoulSwap => 8.0,
+            Spell::GlacialSpike => 6.0,
             Spell::Blizzard | Spell::Tempest => 10.0,
+            Spell::Meteor | Spell::BallLightning => 12.0,
+            Spell::GravityWell => 15.0,
+            Spell::Consecrate => 20.0,
+            Spell::CallOfTheWild => 60.0,
             Spell::Rejuvenate => 15.0,
             Spell::ManaShield => 20.0,
             Spell::Sanctuary => 30.0,
@@ -313,6 +365,13 @@ impl Spell {
             Spell::ArcaneBarrage => 3.5,
             Spell::ShadowStep => 6.0,
             Spell::Radiance => 4.0,
+            Spell::Meteor => 10.0,
+            Spell::GlacialSpike => 6.0,
+            Spell::BallLightning => 2.5,
+            Spell::CallOfTheWild => 0.0,
+            Spell::GravityWell => 1.5,
+            Spell::SoulSwap => 4.0,
+            Spell::Consecrate => 2.0,
         }
     }
 
@@ -328,6 +387,7 @@ impl Spell {
             Spell::Blink => 8.0 + 2.0 * tier as f64,
             Spell::FlameWave | Spell::FrostNova | Spell::Sanctuary | Spell::Radiance | Spell::Rejuvenate => 4.0 + 0.5 * tier as f64,
             Spell::Tempest => 8.0 + tier as f64,
+            Spell::GlacialSpike => 10.0 + tier as f64,
             Spell::ArcaneBarrage | Spell::ShadowStep => 16.0,
             _ => 24.0,
         }
@@ -344,6 +404,9 @@ impl Spell {
             Spell::Rejuvenate => 160 + 40 * t,
             Spell::Blizzard => 60 + 20 * t,
             Spell::ShadowStep => 40 + 10 * t,
+            Spell::SoulSwap => 40 + 10 * t,
+            Spell::GlacialSpike => 40 + 10 * t,
+            Spell::CallOfTheWild => 400 + 100 * t,
             Spell::IceShard | Spell::FrostNova => 60 + 20 * t,
             Spell::Firebolt | Spell::FlameWave => 60 + 20 * t,
             _ => 0,
@@ -358,6 +421,35 @@ impl Spell {
             Spell::ArcaneBarrage => 2 + t,
             _ => 1,
         }
+    }
+
+    /// The reach of spells that work an area away from the caster: Meteor's blast, Gravity
+    /// Well's pull, Consecrate's hallowed ground.
+    pub fn area_radius(self, tier: u8) -> f64 {
+        let t = tier.clamp(1, MAX_TIER) as f64;
+        match self {
+            Spell::Meteor => 3.0 + 0.5 * t,
+            Spell::GravityWell => 5.0 + 0.5 * t,
+            Spell::Consecrate => 4.0 + 0.5 * t,
+            _ => 0.0,
+        }
+    }
+
+    /// Steps of spells that play out over time: Ball Lightning's drift (two ticks each),
+    /// Gravity Well's pulls and Consecrate's pulses (half a second each).
+    pub fn pulses(self, tier: u8) -> u32 {
+        let t = tier.clamp(1, MAX_TIER) as u32;
+        match self {
+            Spell::BallLightning => 20 + 5 * t,
+            Spell::GravityWell => 8,
+            Spell::Consecrate => 6 + t,
+            _ => 1,
+        }
+    }
+
+    /// Wolves Call of the Wild brings: one, two at tier III, three at tier V.
+    pub fn wolves(tier: u8) -> u32 {
+        1 + (tier.clamp(1, MAX_TIER) as u32 - 1) / 2
     }
 
     /// Blizzard's radius where it lands.
@@ -412,5 +504,11 @@ mod tests {
         assert_eq!(Spell::Firebolt.action_key(), "spell:firebolt");
         assert_eq!(tier_numeral(3), "III");
         assert_eq!(School::Pyromancy.tome_item(), "rpg:tome_pyromancy");
+        assert_eq!((Spell::wolves(1), Spell::wolves(3), Spell::wolves(5)), (1, 2, 3));
+        assert_eq!(Spell::BallLightning.pulses(1), 25);
+        assert!(Spell::Meteor.area_radius(5) > Spell::Meteor.area_radius(1));
+        for school in School::ALL {
+            assert_eq!(Spell::ALL.iter().filter(|s| s.school() == school).count(), 4, "{school:?}");
+        }
     }
 }

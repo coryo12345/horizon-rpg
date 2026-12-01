@@ -1,6 +1,7 @@
 //! Abilities in the world: client requests, validation through the core, and each ability's
 //! effects (movement, strikes, buffs, area harvests, tree felling).
 use super::log::rpg_warn;
+use super::pulses::{self, Pulse};
 use super::registry;
 use super::session::{self, Notice, PendingSpawn};
 use crate::rpg::abilities::{Ability, BAR_SLOTS};
@@ -8,6 +9,7 @@ use crate::rpg::actions::{self, Action, Activated};
 use crate::rpg::skills::Skill;
 use crate::rpg::net::Request;
 use crate::rpg::skills::sources;
+use crate::rpg::targeting;
 use crate::rpg::util::blockstate::ParsedState;
 use mod_api::{
     ActiveEffect, BlockUpdateFlags, Compound, EffectKey, Tag, EntityRef, LevelRef, ParticleKey, ParticleOptions, PlayerRef,
@@ -220,19 +222,7 @@ fn apply(host: &mut dyn ServerHost, player: PlayerRef, ability: Ability, level: 
         }
         Ability::BlastMining => {
             match super::spells::ray_point(host, &ctx, 8.0) {
-                Some(at) => {
-                    // Resistance V for half a second: the blast can't touch its miner.
-                    ctx.effect(host, fx.resistance, 10, 4);
-                    let _ = ctx.level.explode(
-                        host,
-                        None,
-                        at,
-                        Ability::blast_power(level),
-                        false,
-                        mod_api::ExplosionInteraction::Block,
-                        mod_api::ExplosionSettings::default(),
-                    );
-                }
+                Some(at) => blast(host, &ctx, at, Ability::blast_radius(level)),
                 None => {
                     ctx.particles(host, px.smoke, 6, 0.4);
                     let msg = "No rock in reach to blast.".to_string();
@@ -241,6 +231,60 @@ fn apply(host: &mut dyn ServerHost, player: PlayerRef, ability: Ability, level: 
             }
         }
         Ability::GreenThumb => grow(host, &ctx, Ability::growth_stages(level)),
+        Ability::Whirlwind => {
+            for i in 0..Ability::WHIRLWIND_SPINS {
+                pulses::schedule(host, ctx.level, i as u64 * 6, Pulse::Spin { player: player.uuid(), damage: ability.damage(level) });
+            }
+        }
+        Ability::Execute => execute(host, &ctx, level),
+        Ability::ArrowRain => {
+            let at = super::spells::ray(host, &ctx, 32.0, px.crit).map(|(_, at)| at).or_else(|| super::spells::ray_point(host, &ctx, 32.0));
+            match at {
+                Some(at) => {
+                    // Each of the waves strikes every foe under it.
+                    let damage = ability.damage(level) * 0.6;
+                    let arrows = Ability::arrow_rain_arrows(level);
+                    let pulse = Pulse::ArrowWave { player: player.uuid(), at, arrows, damage, left: Ability::ARROW_RAIN_WAVES };
+                    pulses::schedule(host, ctx.level, 0, pulse);
+                    ctx.sound(host, "minecraft:item.crossbow.loading_end", 0.8);
+                }
+                None => refuse(player, "Nothing in sight to rain arrows on."),
+            }
+        }
+        Ability::GroundPound => {
+            let [x, _, z] = ctx.flat_look();
+            player.set_velocity(host, [x * 0.3, 1.2, z * 0.3]);
+            ctx.particles(host, px.cloud, 12, 0.3);
+            ctx.sound(host, "minecraft:entity.breeze.jump", 0.7);
+            pulses::schedule(host, ctx.level, 4, Pulse::Dive { player: player.uuid(), damage: ability.damage(level), tries: 15 });
+        }
+        Ability::RallyingCry => rally(host, &ctx, level),
+        Ability::ClearCut => clear_cut(host, &ctx, Ability::clear_cut_radius(level)),
+        Ability::Earthmover => match super::spells::ray_point(host, &ctx, 6.0) {
+            Some(at) => earthmover(host, &ctx, at, Ability::earthmover_depth(level)),
+            None => refuse(player, "No ground in reach to dig."),
+        },
+        Ability::Updraft => {
+            let [x, _, z] = ctx.flat_look();
+            player.set_velocity(host, [x * 0.3, 1.5, z * 0.3]);
+            ctx.effect(host, fx.slow_falling, 140, 0);
+            ctx.particles(host, px.cloud, 30, 0.6);
+            ctx.sound(host, "minecraft:entity.breeze.wind_burst", 0.7);
+        }
+        Ability::Harpoon => {
+            if let Some((target, _)) = super::spells::ray(host, &ctx, 20.0, px.crit)
+                && let Some(p) = target.position(host)
+            {
+                target.hurt(host, "minecraft:player_attack", ability.damage(level), Some(ctx.entity), Some(ctx.entity));
+                let d = [ctx.pos[0] - p[0], ctx.pos[1] - p[1], ctx.pos[2] - p[2]];
+                let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(0.5);
+                // Pulled about to the player's feet: stronger the further it is.
+                let k = (len * 0.16).min(2.2);
+                target.push(host, [d[0] / len * k, 0.35 + (d[1] / len * k).max(0.0), d[2] / len * k]);
+                ctx.particles_at(host, px.crit, [p[0], p[1] + 1.0, p[2]], 10, 0.3);
+            }
+            ctx.sound(host, "minecraft:entity.fishing_bobber.retrieve", 0.7);
+        }
         Ability::AnglersFortune => {
             ctx.effect(host, fx.luck, duration, 2);
             ctx.particles(host, px.happy, 16, 0.8);
@@ -249,10 +293,155 @@ fn apply(host: &mut dyn ServerHost, player: PlayerRef, ability: Ability, level: 
     }
 }
 
+fn refuse(player: PlayerRef, msg: &str) {
+    session::lock().notify(player.uuid(), Notice::Refused(msg.to_string()));
+}
+
+/// Execute: a heavy chop at the nearest foe in front, tripled against the badly hurt.
+fn execute(host: &mut dyn ServerHost, ctx: &Ctx, level: u32) {
+    let Some(px) = registry::particles() else { return };
+    let mut foes: Vec<(f64, EntityRef)> = ctx
+        .targets(host, 3.5, Some(0.5))
+        .into_iter()
+        .filter_map(|e| {
+            let [x, _, z] = e.position(host)?;
+            Some(((x - ctx.pos[0]).powi(2) + (z - ctx.pos[2]).powi(2), e))
+        })
+        .collect();
+    foes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let Some(&(_, e)) = foes.first() else {
+        ctx.sound(host, "minecraft:entity.player.attack.nodamage", 0.8);
+        refuse(ctx.player, "No foe within reach to execute.");
+        return;
+    };
+    let frac = host.living(e).and_then(|l| Some(l.health(host)? / l.max_health(host)?.max(1.0))).unwrap_or(1.0);
+    let at = e.position(host).map(|[x, y, z]| [x, y + 1.0, z]);
+    e.hurt(host, "minecraft:player_attack", Ability::execute_damage(level, frac), Some(ctx.entity), Some(ctx.entity));
+    if let Some(at) = at {
+        ctx.particles_at(host, px.crit, at, 20, 0.4);
+        if frac < 1.0 / 3.0 {
+            ctx.particles_at(host, px.angry, at, 6, 0.4);
+            ctx.sound(host, "minecraft:item.mace.smash_air", 0.6);
+        }
+    }
+    ctx.sound(host, "minecraft:entity.player.attack.crit", 0.7);
+}
+
+/// Rallying Cry: nearby players fight harder; foes around turn on the one who shouted.
+fn rally(host: &mut dyn ServerHost, ctx: &Ctx, level: u32) {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return };
+    let ticks = Ability::rally_ticks(level);
+    let [x, y, z] = ctx.pos;
+    for e in ctx.level.entities_in(host, [x - 10.0, y - 3.0, z - 10.0], [x + 10.0, y + 4.0, z + 10.0]).unwrap_or_default() {
+        if !e.kind(host).is_some_and(|k| k.id(host) == "minecraft:player") {
+            continue;
+        }
+        if let Some(living) = host.living(e) {
+            living.add_effect(host, &ActiveEffect::new(fx.strength, ticks, 0, false, true, true));
+            living.add_effect(host, &ActiveEffect::new(fx.speed, ticks, 0, false, true, true));
+            living.add_effect(host, &ActiveEffect::new(fx.absorption, ticks, 1, false, true, true));
+        }
+        if let Some(p) = e.position(host) {
+            ctx.particles_at(host, px.heart, [p[0], p[1] + 2.0, p[2]], 3, 0.3);
+        }
+    }
+    let me = host.living(ctx.entity);
+    for e in ctx.targets(host, 12.0, None) {
+        if let Some(mob) = host.mob(e)
+            && mob.set_target(host, me)
+            && let Some(p) = e.position(host)
+        {
+            ctx.particles_at(host, px.angry, [p[0], p[1] + 2.0, p[2]], 2, 0.2);
+        }
+    }
+    ctx.sound(host, "minecraft:item.goat_horn.sound.0", 1.0);
+}
+
+/// Clear Cut: break the wild leaves (never ones a player placed) around the player, as them.
+fn clear_cut(host: &mut dyn ServerHost, ctx: &Ctx, radius: f64) {
+    let centre = [ctx.pos[0].floor() as i32, ctx.pos[1].floor() as i32 + 1, ctx.pos[2].floor() as i32];
+    let mut cut = 0;
+    for [dx, dy, dz] in targeting::sphere(radius) {
+        let pos = [centre[0] + dx, centre[1] + dy, centre[2] + dz];
+        let Some(state) = ctx.level.block_state(host, pos) else { continue };
+        let Some(name) = host.block_state_string(state) else { continue };
+        if ParsedState::parse(&name).block.ends_with("_leaves") && name.contains("persistent=false") && ctx.player.destroy_block(host, pos, false) {
+            cut += 1;
+        }
+    }
+    if cut == 0 {
+        refuse(ctx.player, "No wild leaves around you.");
+        return;
+    }
+    if let Some(px) = registry::particles() {
+        ctx.particles(host, px.happy, 20, radius * 0.5);
+    }
+    ctx.sound(host, "minecraft:block.azalea_leaves.break", 0.7);
+}
+
+/// Earthmover: bore a 3×3 tunnel of dirt, sand and gravel (Excavation blocks only) into
+/// where the player looks, along the axis they face most.
+fn earthmover(host: &mut dyn ServerHost, ctx: &Ctx, at: [f64; 3], depth: u32) {
+    let look = ctx.look;
+    let axis = (0..3).max_by(|&a, &b| look[a].abs().total_cmp(&look[b].abs())).unwrap_or(0);
+    let step = if look[axis] < 0.0 { -1 } else { 1 };
+    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    let start = [0, 1, 2].map(|i| (at[i] + look[i] * 0.5).floor() as i32);
+    for d in 0..depth as i32 {
+        for du in -1..=1 {
+            for dv in -1..=1 {
+                let mut pos = start;
+                pos[axis] += d * step;
+                pos[u] += du;
+                pos[v] += dv;
+                let Some(state) = ctx.level.block_state(host, pos) else { continue };
+                let Some(name) = host.block_state_string(state) else { continue };
+                if sources::block_xp(ParsedState::parse(&name).block).is_some_and(|xp| xp.skill == Skill::Excavation) {
+                    ctx.player.destroy_block(host, pos, false);
+                }
+            }
+        }
+    }
+    if let Some(px) = registry::particles() {
+        ctx.particles_at(host, px.poof, start.map(|c| c as f64 + 0.5), 20, 0.8);
+    }
+    ctx.sound(host, "minecraft:block.gravel.break", 0.6);
+}
+
+/// Blast Mining: break the rock (Mining blocks only, so never a wall, chest or floor someone
+/// built) in a ball where the player looks, as the player, so drops, XP and tools apply.
+fn blast(host: &mut dyn ServerHost, ctx: &Ctx, at: [f64; 3], radius: f64) {
+    // The ray stops on the face; step half a block in so the ball sits in the rock.
+    let centre = [0, 1, 2].map(|i| (at[i] + ctx.look[i] * 0.5).floor() as i32);
+    let [px, py, pz] = ctx.pos;
+    for [dx, dy, dz] in targeting::sphere(radius) {
+        let pos = [centre[0] + dx, centre[1] + dy, centre[2] + dz];
+        // Never the ground the miner stands on: blasting at your feet shouldn't drop you.
+        let under = (pos[1] as f64) < py
+            && (pos[0] as f64) < px + 0.3
+            && (pos[0] as f64) + 1.0 > px - 0.3
+            && (pos[2] as f64) < pz + 0.3
+            && (pos[2] as f64) + 1.0 > pz - 0.3;
+        if under {
+            continue;
+        }
+        let Some(state) = ctx.level.block_state(host, pos) else { continue };
+        let Some(name) = host.block_state_string(state) else { continue };
+        if sources::block_xp(ParsedState::parse(&name).block).is_some_and(|xp| xp.skill == Skill::Mining) {
+            ctx.player.destroy_block(host, pos, false);
+        }
+    }
+    let middle = centre.map(|v| v as f64 + 0.5);
+    if let Some(px) = registry::particles() {
+        ctx.particles_at(host, px.explosion, middle, 2, radius * 0.4);
+        ctx.particles_at(host, px.smoke, middle, 30, radius * 0.6);
+    }
+    ctx.level.play_sound(host, "minecraft:entity.generic.explode", middle, SoundSource::Players, 1.0, 0.9);
+}
+
 /// Green Thumb: every crop within 4 blocks grows `stages` steps (never past grown).
 fn grow(host: &mut dyn ServerHost, ctx: &Ctx, stages: u32) {
     let [px, py, pz] = ctx.pos.map(|v| v.floor() as i32);
-    let mut grown = 0;
     for dx in -4..=4 {
         for dz in -4..=4 {
             for dy in -1..=1 {
@@ -269,7 +458,6 @@ fn grow(host: &mut dyn ServerHost, ctx: &Ctx, stages: u32) {
                 if let Some(id) = host.block_state_id(&next)
                     && ctx.level.set_block(host, pos, id, BlockUpdateFlags::CLIENTS | BlockUpdateFlags::NEIGHBORS) == Ok(true)
                 {
-                    grown += 1;
                     if let Some(p) = registry::particles() {
                         ctx.particles_at(host, p.happy, [pos[0] as f64 + 0.5, pos[1] as f64 + 0.5, pos[2] as f64 + 0.5], 3, 0.3);
                     }
@@ -277,7 +465,6 @@ fn grow(host: &mut dyn ServerHost, ctx: &Ctx, stages: u32) {
             }
         }
     }
-    let _ = grown;
     ctx.sound(host, "minecraft:item.bone_meal.use", 0.8);
 }
 
@@ -342,10 +529,7 @@ impl Ctx {
         let look = self.flat_look();
         let mut out = Vec::new();
         for e in self.level.entities_in(host, min, max).unwrap_or_default() {
-            if e.id() == self.entity.id() || host.living(e).is_none() {
-                continue;
-            }
-            if e.kind(host).is_some_and(|k| k.id(host) == "minecraft:player") {
+            if e.id() == self.entity.id() || !is_foe(host, e) {
                 continue;
             }
             let Some([ex, _, ez]) = e.position(host) else { continue };
@@ -378,6 +562,13 @@ impl Ctx {
         }
         hits
     }
+}
+
+/// May abilities and spells hurt `e`? Living, and not a player, NPC, villager, golem or pet.
+pub(crate) fn is_foe(host: &dyn ServerHost, e: EntityRef) -> bool {
+    let Some(living) = host.living(e) else { return false };
+    let kind = e.kind(host).map(|k| k.id(host)).unwrap_or_default();
+    !targeting::spared(&kind, living.owner(host).is_some())
 }
 
 /// Volley: a fan of arrows along the player's aim, spawned as the player's own.

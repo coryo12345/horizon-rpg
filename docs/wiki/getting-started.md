@@ -10,7 +10,7 @@ The realm is planned when a world is created: kingdoms, their capitals, towns, v
 
 | Key | Does |
 |---|---|
-| `Z` `X` `C` `V` `B` | Use ability bar slots 1-5 |
+| `Z` `X` `C` `V` `R` | Use ability bar slots 1-5 |
 | `K` | Character sheet: skills, levels and passives |
 | `L` | Ability bar: put abilities and spells in slots |
 | `P` | Spellbook |
