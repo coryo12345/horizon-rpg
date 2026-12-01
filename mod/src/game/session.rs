@@ -1,0 +1,139 @@
+//! The server's in-memory view of online players.
+//!
+//! Several hooks that matter to skills (block drops, damage) receive restricted hosts that can't
+//! read attachments. So while a player is online, their [`PlayerProfile`] lives here: loaded at
+//! login, read and changed by any hook, and written back to the synced attachment at the end of
+//! each server tick when it changed.
+//!
+//! Rule: never call into the host while holding [`SESSIONS`]'s lock (a host call can fire one of
+//! our hooks, which would lock again). Lock, compute, unlock, then act.
+use crate::rpg::profile::PlayerProfile;
+use crate::rpg::skills::{LevelUp, Skill};
+use crate::rpg::util::rng::Rng;
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+
+/// Something that happened to a player that the next tick should show them.
+#[derive(Clone, Debug)]
+pub enum Notice {
+    Xp { skill: Skill, amount: u64 },
+    LevelUp(LevelUp),
+}
+
+#[derive(Debug)]
+pub struct Session {
+    pub profile: PlayerProfile,
+    /// The player's current entity id (changes on respawn and dimension change).
+    pub entity: u32,
+    /// The profile changed since it was last written to the attachment.
+    pub dirty: bool,
+    pub notices: Vec<Notice>,
+}
+
+/// A hit or hurt seen by a restricted-host hook, resolved at the next server tick.
+#[derive(Clone, Debug)]
+pub enum CombatEvent {
+    /// A player dealt `damage` to an entity of type `target`.
+    Dealt { player: u128, damage_type: String, target: String, damage: f32 },
+    /// A player took `damage`.
+    Taken { player: u128, damage_type: String, damage: f32 },
+}
+
+/// A block break `break_block` judged, for `block_drops` to finish.
+#[derive(Clone, Copy, Debug)]
+pub struct PendingBreak {
+    pub player: u128,
+    pub pos: [i32; 3],
+    pub skill: Skill,
+}
+
+pub struct Sessions {
+    pub players: HashMap<u128, Session>,
+    pub by_entity: HashMap<u32, u128>,
+    pub combat: Vec<CombatEvent>,
+    pub pending_breaks: Vec<PendingBreak>,
+    pub rng: Rng,
+}
+
+impl Sessions {
+    fn new() -> Self {
+        Self {
+            players: HashMap::new(),
+            by_entity: HashMap::new(),
+            combat: Vec::new(),
+            pending_breaks: Vec::new(),
+            rng: Rng::new(0x5EED_0F_5E55_1045),
+        }
+    }
+
+    pub fn join(&mut self, uuid: u128, entity: u32, profile: PlayerProfile) {
+        self.by_entity.insert(entity, uuid);
+        self.players.insert(uuid, Session { profile, entity, dirty: false, notices: Vec::new() });
+    }
+
+    pub fn leave(&mut self, uuid: u128) -> Option<Session> {
+        let session = self.players.remove(&uuid)?;
+        self.by_entity.retain(|_, u| *u != uuid);
+        Some(session)
+    }
+
+    /// Records a player's current entity id.
+    pub fn track_entity(&mut self, uuid: u128, entity: u32) {
+        if let Some(s) = self.players.get_mut(&uuid)
+            && s.entity != entity
+        {
+            self.by_entity.remove(&s.entity);
+            s.entity = entity;
+            self.by_entity.insert(entity, uuid);
+        }
+    }
+
+    pub fn player_for_entity(&self, entity: i32) -> Option<u128> {
+        u32::try_from(entity).ok().and_then(|e| self.by_entity.get(&e).copied())
+    }
+
+    pub fn level(&self, uuid: u128, skill: Skill) -> u32 {
+        self.players.get(&uuid).map_or(0, |s| s.profile.skills.level(skill))
+    }
+
+    /// Adds skill XP and queues the notices it causes.
+    pub fn grant_xp(&mut self, uuid: u128, skill: Skill, amount: u64) {
+        let Some(s) = self.players.get_mut(&uuid) else { return };
+        if amount == 0 {
+            return;
+        }
+        let level_up = s.profile.skills.add_xp(skill, amount);
+        s.dirty = true;
+        s.notices.push(Notice::Xp { skill, amount });
+        if let Some(up) = level_up {
+            s.notices.push(Notice::LevelUp(up));
+        }
+    }
+}
+
+static SESSIONS: Mutex<Option<Sessions>> = Mutex::new(None);
+
+/// Locks the session table. A panicked holder's data is still used: losing a tick of XP is
+/// better than taking the server down.
+pub fn lock() -> SessionsGuard {
+    let mut guard = SESSIONS.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if guard.is_none() {
+        *guard = Some(Sessions::new());
+    }
+    SessionsGuard(guard)
+}
+
+pub struct SessionsGuard(MutexGuard<'static, Option<Sessions>>);
+
+impl std::ops::Deref for SessionsGuard {
+    type Target = Sessions;
+    fn deref(&self) -> &Sessions {
+        self.0.as_ref().expect("initialised in lock()")
+    }
+}
+
+impl std::ops::DerefMut for SessionsGuard {
+    fn deref_mut(&mut self) -> &mut Sessions {
+        self.0.as_mut().expect("initialised in lock()")
+    }
+}

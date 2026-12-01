@@ -1,0 +1,149 @@
+//! Player lifecycle: loading profiles into sessions, saving them, and showing what happened.
+use super::attachments::PROFILE;
+use super::session::{self, Notice};
+use super::skills;
+use super::text::{self, GOLD, GREY, WHITE};
+use crate::rpg::skills::{Rank, Skill};
+use mod_api::{Holder, PlayerLoggedInEvent, PlayerLoggedOutEvent, ServerHost, SoundSource, Text};
+use std::collections::BTreeMap;
+
+pub fn on_login(host: &mut dyn ServerHost, event: &PlayerLoggedInEvent<'_>) {
+    load(host, event.player);
+    if let Some(player) = host.player(event.player) {
+        let welcome = text::line([
+            text::bold("Horizon RPG ", GOLD),
+            text::colored("— your skills grow as you play. Try ", GREY),
+            text::colored("/rpg skills", WHITE),
+        ]);
+        let _ = player.tell(host, welcome);
+    }
+}
+
+pub fn on_logout(host: &mut dyn ServerHost, event: &PlayerLoggedOutEvent<'_>) {
+    let left = session::lock().leave(event.player);
+    if let Some(s) = left
+        && s.dirty
+        && let Err(e) = PROFILE.set(host, Holder::Player(event.player), s.profile)
+    {
+        super::log::rpg_warn!("could not save profile on logout: {e:?}");
+    }
+}
+
+/// Loads a player's saved profile into a session.
+fn load(host: &mut dyn ServerHost, uuid: u128) {
+    let Some(player) = host.player(uuid) else { return };
+    let profile = match PROFILE.get(host, Holder::Player(uuid)) {
+        Ok(p) => p,
+        Err(e) => {
+            super::log::rpg_warn!("could not load profile, starting fresh: {e:?}");
+            Default::default()
+        }
+    };
+    session::lock().join(uuid, player.entity().id(), profile);
+}
+
+/// Server forgets everyone when the world closes (single player can open another world in the
+/// same process).
+pub fn on_server_stopped() {
+    let mut sessions = session::lock();
+    sessions.players.clear();
+    sessions.by_entity.clear();
+    sessions.combat.clear();
+    sessions.pending_breaks.clear();
+}
+
+/// End of each server tick: resolve queued events, save changed profiles, show notices.
+pub fn on_tick_end(host: &mut dyn ServerHost) {
+    // Keep entity ids current, and pick up anyone the login hook missed.
+    let online = host.players().server_players();
+    for player in &online {
+        let uuid = player.uuid();
+        let known = session::lock().players.contains_key(&uuid);
+        if known {
+            session::lock().track_entity(uuid, player.entity().id());
+        } else {
+            load(host, uuid);
+        }
+    }
+
+    skills::resolve_combat(host);
+
+    let mut work = Vec::new();
+    {
+        let mut sessions = session::lock();
+        sessions.pending_breaks.clear();
+        for (uuid, s) in sessions.players.iter_mut() {
+            if s.dirty || !s.notices.is_empty() {
+                let profile = s.dirty.then(|| s.profile.clone());
+                s.dirty = false;
+                work.push((*uuid, profile, std::mem::take(&mut s.notices), s.profile.clone()));
+            }
+        }
+    }
+    for (uuid, saved, notices, current) in work {
+        if let Some(profile) = saved
+            && let Err(e) = PROFILE.set(host, Holder::Player(uuid), profile)
+        {
+            super::log::rpg_warn!("could not save profile: {e:?}");
+        }
+        if !notices.is_empty() {
+            show_notices(host, uuid, &notices, &current);
+        }
+    }
+}
+
+fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profile: &crate::rpg::profile::PlayerProfile) {
+    let Some(player) = host.player(uuid) else { return };
+    // XP gained this tick, summed per skill.
+    let mut gained: BTreeMap<Skill, u64> = BTreeMap::new();
+    for n in notices {
+        if let Notice::Xp { skill, amount } = n {
+            *gained.entry(*skill).or_default() += amount;
+        }
+    }
+    if profile.settings.xp_popups
+        && let Some((skill, amount)) = gained.iter().max_by_key(|(_, a)| **a)
+    {
+        let p = profile.skills.get(*skill);
+        let bar = text::line([
+            text::colored(format!("+{amount} {} ", skill.name()), skill.color()),
+            text::colored(format!("Lv {} · {}", p.level, p.progress_label()), GREY),
+        ]);
+        let _ = player.action_bar(host, bar);
+    }
+    for n in notices {
+        let Notice::LevelUp(up) = n else { continue };
+        let mut msg = vec![
+            text::bold(format!("{} ", up.skill.name()), up.skill.color()),
+            text::colored(format!("reached level {}!", up.to), WHITE),
+        ];
+        let (old_rank, new_rank) = (Rank::of(up.from), Rank::of(up.to));
+        if new_rank > old_rank {
+            msg.push(text::colored(" You are now ", GREY));
+            msg.push(text::bold(format!("{} ", new_rank.name()), GOLD));
+            msg.push(text::colored(format!("in {}.", up.skill.name()), GREY));
+        }
+        let _ = player.tell(host, text::line(msg));
+        let _ = player.play_sound(host, "minecraft:entity.player.levelup", SoundSource::Players, 0.6, 1.2);
+    }
+}
+
+/// A one-line summary of a player's skills, for chat.
+pub fn skills_report(profile: &crate::rpg::profile::PlayerProfile, name: &str) -> Vec<Text> {
+    let mut lines = vec![text::line([
+        text::bold(format!("{name}'s skills "), GOLD),
+        text::colored(format!("(power level {})", profile.skills.power_level()), GREY),
+    ])];
+    for skill in Skill::ALL {
+        let p = profile.skills.get(skill);
+        lines.push(text::line([
+            text::colored(format!("  {:<12}", skill.name()), skill.color()),
+            text::colored(format!("Lv {:>3} ", p.level), WHITE),
+            text::colored(
+                format!("{} · {}", Rank::of(p.level).name(), p.progress_label()),
+                GREY,
+            ),
+        ]));
+    }
+    lines
+}

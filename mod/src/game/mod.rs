@@ -1,0 +1,9 @@
+//! The Horizon adapter: everything that touches `mod_api`. Each module turns game events into
+//! core calls and applies the results. Keep game rules in `crate::rpg`.
+pub mod log;
+pub mod attachments;
+pub mod commands;
+pub mod players;
+pub mod session;
+pub mod skills;
+pub mod text;

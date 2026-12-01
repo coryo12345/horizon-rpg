@@ -5,27 +5,40 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 1: Foundation**, in progress.
+**Phase 2: Skills.** Core skill system and server-side XP are done and verified in game.
+Next: client-side passives (break speed), combat passives, then the UI phase.
 
 ### Done
-- [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22): hooks, Parts,
-      attachments (synced), typed payloads, mod screens/widgets, key mappings, structure types
-      with procedural pieces, mod entity types (wandering_trader template), entity Part goals.
+- [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
+      queries the exact API surface (hooks, types, methods, docs).
 - [x] Design document (`docs/DESIGN.md`).
-- [x] Build pipeline verified: `native-build` into the `rpg-dev` instance; a test mod greeted
-      the player in game.
-- [x] Repo layout: `mod/` package, `mod/src/rpg` engine-free core, `core-tests` harness.
-- [x] Core util: stable hashing, splittable RNG (xoshiro256**), forward-compatible codec.
-      14 tests.
+- [x] Build pipeline: `tools/build.sh` (native-build into the `rpg-dev` instance) and
+      `tools/test.sh` (core unit tests).
+- [x] Core util: stable hashing, splittable RNG, forward-compatible codec, block-state parser.
+- [x] Core skills (`mod/src/rpg/skills`): 15 skills, XP curve, ranks, XP source tables,
+      passive perk formulas, placed-block tracker. `PlayerProfile` record (`rpg/profile.rs`).
+- [x] Adapter (`mod/src/game`):
+  - `PROFILE` player attachment (synced, copied on death) and `PLACED` chunk attachment.
+  - Session cache of online players (restricted-host hooks read it; flushed each tick).
+  - XP from block breaks (`break_block`), combat dealt and taken (`living_damage_post`,
+    resolved at tick end), falls. Double drops in `block_drops`. Placed blocks give no XP.
+  - Action-bar XP popups, level-up chat line + sound, rank announcements.
+  - `/rpg`, `/rpg skills [player]`, `/rpg popups <bool>`, `/rpg setlevel|addxp` (op).
+- [x] **Verified in game** (single player): mining XP + level-up, double drops at Mining 100,
+      sword XP, defense XP, `/rpg skills`, persistence across restart, survives death,
+      placed ore gives no XP.
 
 ### Next up
-- [ ] Profile attachment (PlayerProfile in core + codec, `sync: true`, `copy_on_death`).
-- [ ] Skills core: skill table, XP curve, ranks, XP-source table, level-up events (tests).
-- [ ] Adapter: XP from block breaks / kills, level-up messages, `/rpg skills` command.
+- [ ] Break-speed passive (`player_break_speed`, both sides: client reads the synced profile).
+- [ ] Combat passives in `living_incoming_damage` (sword crit, axe pierce, unarmed bonus,
+      defense reduction, dodge) and Acrobatics roll in `living_fall`.
+- [ ] XP for fishing, smelting, brewing, taming (hooks: `item_fished`, `item_smelted`,
+      `player_brewed_potion`, `animal_tame`).
+- [ ] Then Phase 3: client UI (character screen, keybinds, payloads).
 
 ## Phases (from DESIGN §11)
-1. Foundation (in progress)
-2. Skills
+1. Foundation ✅
+2. Skills (in progress)
 3. UI framework + keybinds
 4. Abilities
 5. Magic
@@ -40,3 +53,5 @@ build and test is `docs/DEVELOPMENT.md`.
 ## Known issues / notes
 - `cargo horizon-mod` can't fetch the SDK (upstream release host down). Use `tools/build.sh`.
 - No local crates under `mod/src` and no crates.io dependencies (see DEVELOPMENT.md).
+- Combat XP classifies targets by id (core table); mod mobs default to the non-enemy rate
+  until they're added to `sources::target_multiplier`.

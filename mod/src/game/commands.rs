@@ -1,0 +1,111 @@
+//! The `/rpg` command.
+use super::players;
+use super::session;
+use super::text::{self, GOLD, GREY, RED, WHITE};
+use crate::rpg::skills::{Skill, curve::MAX_LEVEL};
+use mod_api::command::{CommandArgumentValue, CommandInvocation, CommandSource};
+use mod_api::{Command, Flow, PlayerRef, RegisterCommandsEvent, RunModCommandEvent, ServerHost, Text};
+
+/// Admin commands need game-master permission (level 2).
+const ADMIN: u8 = 2;
+
+pub fn register(event: &mut RegisterCommandsEvent<'_>) {
+    event.commands.extend([
+        Command::new("rpg"),
+        Command::new("rpg skills [target:player]"),
+        Command::new("rpg popups <on:boolean>"),
+        Command::op("rpg setlevel <target:player> <skill:word> <level:integer>", ADMIN),
+        Command::op("rpg addxp <target:player> <skill:word> <amount:integer>", ADMIN),
+    ]);
+}
+
+pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flow {
+    let cmd = event.command;
+    if cmd.literals.first().map(String::as_str) != Some("rpg") {
+        return Flow::Continue;
+    }
+    let source_player = match event.source {
+        CommandSource::Player { player, .. } => Some(*player),
+        _ => None,
+    };
+    let lines = match cmd.literals.get(1).map(String::as_str) {
+        None => help(),
+        Some("skills") => skills(host, cmd, source_player),
+        Some("popups") => popups(cmd, source_player),
+        Some("setlevel") => admin_change(host, cmd, |s, skill, n| s.set_level(skill, n.min(MAX_LEVEL as i64) as u32)),
+        Some("addxp") => admin_change(host, cmd, |s, skill, n| {
+            s.add_xp(skill, n as u64);
+        }),
+        Some(_) => help(),
+    };
+    for line in lines {
+        let _ = host.commands().feedback(line);
+    }
+    Flow::Cancel
+}
+
+fn help() -> Vec<Text> {
+    vec![
+        text::bold("Horizon RPG", GOLD),
+        text::line([text::colored("/rpg skills [player]", WHITE), text::colored(" - skill levels", GREY)]),
+        text::line([text::colored("/rpg popups <true|false>", WHITE), text::colored(" - XP popups", GREY)]),
+    ]
+}
+
+fn player_arg(cmd: &CommandInvocation, name: &str) -> Option<PlayerRef> {
+    match cmd.argument(name)? {
+        CommandArgumentValue::Player(p) => Some(*p),
+        _ => None,
+    }
+}
+
+fn skills(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(target) = player_arg(cmd, "target").or(source) else {
+        return vec![text::colored("Name a player: /rpg skills <player>", RED)];
+    };
+    let name = target.name(host).unwrap_or_else(|| "Player".into());
+    let profile = session::lock().players.get(&target.uuid()).map(|s| s.profile.clone());
+    match profile {
+        Some(p) => players::skills_report(&p, &name),
+        None => vec![text::colored("That player has no RPG profile loaded yet.", RED)],
+    }
+}
+
+fn popups(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(player) = source else { return vec![text::colored("Players only.", RED)] };
+    let Some(CommandArgumentValue::Boolean(on)) = cmd.argument("on") else { return help() };
+    let mut sessions = session::lock();
+    if let Some(s) = sessions.players.get_mut(&player.uuid()) {
+        s.profile.settings.xp_popups = *on;
+        s.dirty = true;
+    }
+    vec![text::colored(if *on { "XP popups on." } else { "XP popups off." }, GREY)]
+}
+
+fn admin_change(
+    host: &mut dyn ServerHost,
+    cmd: &CommandInvocation,
+    change: impl FnOnce(&mut crate::rpg::skills::SkillSet, Skill, i64),
+) -> Vec<Text> {
+    let Some(target) = player_arg(cmd, "target") else { return help() };
+    let Some(CommandArgumentValue::String(key)) = cmd.argument("skill") else { return help() };
+    let Some(skill) = Skill::from_key(&key.to_lowercase()) else {
+        let all: Vec<_> = Skill::ALL.iter().map(|s| s.key()).collect();
+        return vec![text::colored(format!("Unknown skill. One of: {}", all.join(", ")), RED)];
+    };
+    let n = match cmd.argument("level").or(cmd.argument("amount")) {
+        Some(CommandArgumentValue::Integer(n)) => (*n).max(0) as i64,
+        _ => return help(),
+    };
+    let level = {
+        let mut sessions = session::lock();
+        let Some(s) = sessions.players.get_mut(&target.uuid()) else {
+            return vec![text::colored("That player has no RPG profile loaded yet.", RED)];
+        };
+        change(&mut s.profile.skills, skill, n);
+        s.dirty = true;
+        s.profile.skills.level(skill)
+    };
+    let name = target.name(host).unwrap_or_default();
+    vec![text::colored(format!("{name}'s {} is now level {level}.", skill.name()), GREY)]
+}

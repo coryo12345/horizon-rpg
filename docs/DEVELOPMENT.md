@@ -43,7 +43,24 @@ it: `native-build` uses the launcher's cached prebuilt SDK. Consequences:
 
 ## Looking up the mod API
 
-The API source matching our pin is on the GitHub mirror `rdbtCVS/horizon`:
+**First stop: `tools/api.py`.** It queries `surface.json`, the launcher's exact API surface
+for our pinned build (every hook with its arguments, every type, handle method and host trait
+method, with docs):
+
+```sh
+python tools/api.py -k hooks block_drops          # a hook's arguments and docs
+python tools/api.py -k methods -x method:Hooks::block_drops   # the hook method's host type
+python tools/api.py -x type:ItemDrop              # a type's fields / variants
+python tools/api.py -k handles PlayerRef::        # a handle's methods
+python tools/api.py -k methods state_string       # host trait methods
+python tools/api.py -d "action bar"               # search docs too; -f for full docs
+```
+
+Watch the host type each hook receives: many get a restricted host (`LevelHost`,
+`LevelRandomHost`, `LoopContext`) that can't read attachments. That's why the adapter keeps a
+session cache (`game/session.rs`).
+
+The prose guides and full source matching our pin are on the GitHub mirror `rdbtCVS/horizon`:
 
 ```sh
 git clone --depth 1 https://github.com/rdbtCVS/horizon.git horizon-src
@@ -62,7 +79,16 @@ git checkout f1bb66f353cf67f2aa4665293fc75c8d91186fc7
 
 The launcher's MCP server drives the game: `play` (instance `rpg-dev`, world `devworld`),
 `game_wait_ready`, `game_command`, `game_messages`, `game_screenshot`, `game_quit`.
-Check `logs` for errors after a run. Test single player, then LAN or dedicated server for
+Check the log after a run: the dev instance's log is
+`%APPDATA%/horizon/instances/rpg-dev/logs/latest.log` (the MCP `logs` tool reads the default
+instance's). Mod warnings are tagged `[rpg]`.
+
+MCP quirks seen so far:
+- Right after `play`, `game_wait_ready` can say "not under agent control" while the world
+  generates. Wait for `first frame after` in the log, then use `game_command` (it works even
+  when `game_wait_ready` doesn't).
+- `game_tp` may not move the player; `game_command` with `tp @s X Y Z` does.
+- A new world spawns hostile mobs: run `difficulty peaceful` for non-combat tests. Test single player, then LAN or dedicated server for
 multiplayer behaviour. Dedicated server: `horizon-launcher native-build mod --server-output DIR
 --version <tag>` (see the modding book's standalone server export page).
 
