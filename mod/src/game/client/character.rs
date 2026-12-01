@@ -26,7 +26,7 @@ pub fn render(_host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2
         skill_row(draw, layout.rows[i], &profile, skill, skill == selected, layout.rows[i].contains(mouse));
     }
     let hits = detail(draw, layout.detail, &profile, selected, mouse);
-    state::lock().ability_hits = hits;
+    state::lock().action_hits = hits;
 }
 
 fn header(draw: &mut dyn DrawContext, layout: &CharacterLayout, profile: &PlayerProfile) {
@@ -64,7 +64,7 @@ fn detail(
     profile: &PlayerProfile,
     skill: Skill,
     mouse: [f32; 2],
-) -> Vec<(Rect, Ability)> {
+) -> Vec<(Rect, String)> {
     let p = profile.skills.get(skill);
     let mut y = r.y + 2.0;
     if let Some(icon) = registry::skill_icon(skill) {
@@ -135,7 +135,7 @@ fn detail(
             }
             draw.text(&facts, [row.x + 20.0, row.y + 10.0], 0xFF7A7464, false);
             if unlocked {
-                hits.push((row, ability));
+                hits.push((row, ability.key().to_string()));
             }
             y += 20.0;
         }
@@ -152,9 +152,9 @@ pub fn click(mouse: [f32; 2]) -> bool {
         return true;
     }
     let mut s = state::lock();
-    let hit = s.ability_hits.iter().find(|(r, _)| r.contains(mouse)).map(|(_, a)| *a);
-    if let Some(ability) = hit {
-        s.outbox.push(Request::ToggleAction { action: ability.key().to_string() });
+    let hit = s.action_hits.iter().find(|(r, _)| r.contains(mouse)).map(|(_, k)| k.clone());
+    if let Some(action) = hit {
+        s.outbox.push(Request::ToggleAction { action });
         return true;
     }
     false

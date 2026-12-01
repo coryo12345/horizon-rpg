@@ -1,5 +1,6 @@
 //! Player lifecycle: loading profiles into sessions, saving them, and showing what happened.
-use super::attachments::PROFILE;
+use super::attachments::{MANA, PROFILE};
+use crate::rpg::magic::Mana;
 use super::session::{self, Notice};
 use super::skills;
 use super::text::{self, GOLD, GREY, WHITE};
@@ -21,11 +22,13 @@ pub fn on_login(host: &mut dyn ServerHost, event: &PlayerLoggedInEvent<'_>) {
 
 pub fn on_logout(host: &mut dyn ServerHost, event: &PlayerLoggedOutEvent<'_>) {
     let left = session::lock().leave(event.player);
-    if let Some(s) = left
-        && s.dirty
-        && let Err(e) = PROFILE.set(host, Holder::Player(event.player), s.profile)
-    {
-        super::log::rpg_warn!("could not save profile on logout: {e:?}");
+    if let Some(s) = left {
+        if s.dirty
+            && let Err(e) = PROFILE.set(host, Holder::Player(event.player), s.profile)
+        {
+            super::log::rpg_warn!("could not save profile on logout: {e:?}");
+        }
+        let _ = MANA.set(host, Holder::Player(event.player), s.mana);
     }
 }
 
@@ -39,7 +42,8 @@ fn load(host: &mut dyn ServerHost, uuid: u128) {
             Default::default()
         }
     };
-    session::lock().join(uuid, player.entity().id(), profile);
+    let mana = MANA.get(host, Holder::Player(uuid)).unwrap_or_default();
+    session::lock().join(uuid, player.entity().id(), profile, mana);
 }
 
 /// Server forgets everyone when the world closes (single player can open another world in the
@@ -81,8 +85,10 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
     }
 
     skills::resolve_combat(host);
+    regenerate_mana();
 
     let mut work = Vec::new();
+    let mut mana_work = Vec::new();
     {
         let mut sessions = session::lock();
         sessions.pending_breaks.clear();
@@ -92,7 +98,14 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
                 s.dirty = false;
                 work.push((*uuid, profile, std::mem::take(&mut s.notices), s.profile.clone()));
             }
+            if s.mana_dirty {
+                s.mana_dirty = false;
+                mana_work.push((*uuid, s.mana));
+            }
         }
+    }
+    for (uuid, mana) in mana_work {
+        let _ = MANA.set(host, Holder::Player(uuid), mana);
     }
     for (uuid, saved, notices, current) in work {
         if let Some(profile) = saved
@@ -186,4 +199,24 @@ pub fn skills_report(profile: &crate::rpg::profile::PlayerProfile, name: &str) -
         ]));
     }
     lines
+}
+
+/// Every half second: refresh each player's maximum mana and regenerate.
+fn regenerate_mana() {
+    const EVERY: u64 = 10;
+    let mut sessions = session::lock();
+    sessions.ticks += 1;
+    if sessions.ticks % EVERY != 0 {
+        return;
+    }
+    for s in sessions.players.values_mut() {
+        let level = s.profile.skills.level(crate::rpg::skills::Skill::Magic);
+        let max = Mana::max_for(level, 0.0);
+        let before = s.mana;
+        s.mana.set_max(max);
+        s.mana.regen(Mana::regen_for(level, 1.0), EVERY as f32 / 20.0);
+        if s.mana != before {
+            s.mana_dirty = true;
+        }
+    }
 }

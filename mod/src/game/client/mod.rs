@@ -4,6 +4,7 @@ pub mod draw;
 pub mod hud;
 pub mod keys;
 pub mod screen;
+pub mod spellbook;
 pub mod state;
 
 use mod_api::ClientHost;

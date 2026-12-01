@@ -3,6 +3,8 @@ use super::players;
 use super::session;
 use super::text::{self, GOLD, GREY, RED, WHITE};
 use crate::rpg::abilities::{Ability, BAR_SLOTS};
+use crate::rpg::actions::Action;
+use crate::rpg::magic::Spell;
 use crate::rpg::skills::{Skill, curve::MAX_LEVEL};
 use mod_api::command::{CommandArgumentValue, CommandInvocation, CommandSource};
 use mod_api::{Command, Flow, PlayerRef, RegisterCommandsEvent, RunModCommandEvent, ServerHost, Text};
@@ -17,6 +19,8 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::new("rpg popups <on:boolean>"),
         Command::new("rpg bar <slot:integer> <ability:word>"),
         Command::op("rpg resetcooldowns [target:player]", ADMIN),
+        Command::op("rpg tome <spell:word> [tier:integer]", ADMIN),
+        Command::op("rpg mana [target:player]", ADMIN),
         Command::op("rpg setlevel <target:player> <skill:word> <level:integer>", ADMIN),
         Command::op("rpg addxp <target:player> <skill:word> <amount:integer>", ADMIN),
     ]);
@@ -37,6 +41,8 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("popups") => popups(cmd, source_player),
         Some("bar") => bar(cmd, source_player),
         Some("resetcooldowns") => reset_cooldowns(cmd, source_player),
+        Some("tome") => tome(host, cmd, source_player),
+        Some("mana") => refill_mana(cmd, source_player),
         Some("setlevel") => admin_change(host, cmd, |s, skill, n| s.set_level(skill, n.min(MAX_LEVEL as i64) as u32)),
         Some("addxp") => admin_change(host, cmd, |s, skill, n| {
             s.add_xp(skill, n as u64);
@@ -138,20 +144,24 @@ fn bar(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
         s.dirty = true;
         return vec![text::colored(format!("Slot {} cleared.", slot + 1), GREY)];
     }
-    let Some(ability) = Ability::from_key(&key) else {
-        let all: Vec<_> = Ability::ALL.iter().map(|a| a.key()).collect();
-        return vec![text::colored(format!("Unknown ability. One of: {}", all.join(", ")), RED)];
+    // An ability key, a spell key, or `spell:<key>`.
+    let action = Action::parse(&key).or_else(|| Action::parse(&format!("spell:{key}")));
+    let Some(action) = action else {
+        let all: Vec<_> = Ability::ALL.iter().map(|a| a.key()).chain(Spell::ALL.iter().map(|s| s.key())).collect();
+        return vec![text::colored(format!("Unknown ability or spell. One of: {}", all.join(", ")), RED)];
     };
-    if !ability.unlocked(&s.profile.skills) {
-        return vec![text::colored(
-            format!("{} needs {} level {}.", ability.name(), ability.skill().name(), ability.unlock_level()),
-            RED,
-        )];
+    if !action.available(&s.profile) {
+        let why = match action {
+            Action::Ability(a) => format!("{} needs {} level {}.", a.name(), a.skill().name(), a.unlock_level()),
+            Action::Spell(sp) => format!("You haven't learned {}.", sp.name()),
+        };
+        return vec![text::colored(why, RED)];
     }
-    s.profile.bar.remove(ability.key());
-    s.profile.bar.set(slot as usize, Some(ability.key().to_string()));
+    let action_key = action.key();
+    s.profile.bar.remove(&action_key);
+    s.profile.bar.set(slot as usize, Some(action_key));
     s.dirty = true;
-    vec![text::colored(format!("{} is in slot {}.", ability.name(), slot + 1), GREY)]
+    vec![text::colored(format!("{} is in slot {}.", action.name(), slot + 1), GREY)]
 }
 
 fn reset_cooldowns(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
@@ -162,4 +172,33 @@ fn reset_cooldowns(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Te
         s.dirty = true;
     }
     vec![text::colored("Cooldowns reset.", GREY)]
+}
+
+fn tome(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(player) = source else { return vec![text::colored("Players only.", RED)] };
+    let Some(CommandArgumentValue::String(key)) = cmd.argument("spell") else { return help() };
+    let Some(spell) = Spell::from_key(&key.to_lowercase()) else {
+        let all: Vec<_> = Spell::ALL.iter().map(|s| s.key()).collect();
+        return vec![text::colored(format!("Unknown spell. One of: {}", all.join(", ")), RED)];
+    };
+    let tier = match cmd.argument("tier") {
+        Some(CommandArgumentValue::Integer(t)) => (*t).clamp(1, 5) as u8,
+        _ => 1,
+    };
+    let given = super::magic::make_tome(host, spell, tier).is_some_and(|stack| player.give_stack(host, stack).is_ok());
+    if given {
+        vec![text::colored(format!("Gave a tome of {}.", spell.name()), GREY)]
+    } else {
+        vec![text::colored("Could not make the tome.", RED)]
+    }
+}
+
+fn refill_mana(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
+    let Some(target) = player_arg(cmd, "target").or(source) else { return help() };
+    let mut sessions = session::lock();
+    if let Some(s) = sessions.players.get_mut(&target.uuid()) {
+        s.mana.current = s.mana.max;
+        s.mana_dirty = true;
+    }
+    vec![text::colored("Mana refilled.", GREY)]
 }

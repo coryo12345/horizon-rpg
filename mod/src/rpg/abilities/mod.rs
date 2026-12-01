@@ -217,6 +217,10 @@ pub enum UseError {
     Unknown,
     Locked { skill: Skill, level: u32 },
     Cooldown { remaining_ticks: u64 },
+    /// A spell the player hasn't learned.
+    NotLearned,
+    /// Not enough mana for the spell.
+    NoMana { need: u32 },
 }
 
 impl UseError {
@@ -228,6 +232,8 @@ impl UseError {
             UseError::Cooldown { remaining_ticks } => {
                 format!("Ready in {:.1}s", remaining_ticks as f64 / TPS as f64)
             }
+            UseError::NotLearned => "You haven't learned that spell.".into(),
+            UseError::NoMana { need } => format!("Not enough mana ({need} needed)."),
         }
     }
 }

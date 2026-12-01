@@ -3,7 +3,9 @@
 use super::log::rpg_warn;
 use super::registry;
 use super::session::{self, Notice, PendingSpawn};
-use crate::rpg::abilities::{self, Ability, BAR_SLOTS};
+use crate::rpg::abilities::{Ability, BAR_SLOTS};
+use crate::rpg::actions::{self, Action, Activated};
+use crate::rpg::skills::Skill;
 use crate::rpg::net::Request;
 use crate::rpg::skills::sources;
 use crate::rpg::util::blockstate::ParsedState;
@@ -20,7 +22,7 @@ pub fn on_request(host: &mut dyn ServerHost, player: PlayerRef, request: Request
         Request::UseSlot { slot } => use_slot(host, player, slot as usize),
         Request::SetSlot { slot, action } => edit_bar(player, |profile| {
             if let Some(key) = &action
-                && !Ability::from_key(key).is_some_and(|a| a.unlocked(&profile.skills))
+                && !Action::parse(key).is_some_and(|a| a.available(profile))
             {
                 return;
             }
@@ -29,13 +31,22 @@ pub fn on_request(host: &mut dyn ServerHost, player: PlayerRef, request: Request
             }
             profile.bar.set(slot as usize, action);
         }),
-        Request::ToggleAction { action } => edit_bar(player, |profile| {
+        Request::ToggleAction { action } => {
+            let mut full = false;
+            edit_bar(player, |profile| {
             if profile.bar.contains(&action) {
                 profile.bar.remove(&action);
-            } else if Ability::from_key(&action).is_some_and(|a| a.unlocked(&profile.skills)) {
-                profile.bar.assign(&action);
+            } else if Action::parse(&action).is_some_and(|a| a.available(profile))
+                && profile.bar.assign(&action).is_none()
+            {
+                full = true;
             }
-        }),
+            });
+            if full {
+                let msg = "Your bar is full. Click an equipped entry to remove it first.".to_string();
+                session::lock().notify(player.uuid(), Notice::Refused(msg));
+            }
+        }
     }
 }
 
@@ -61,23 +72,35 @@ fn use_slot(host: &mut dyn ServerHost, player: PlayerRef, slot: usize) {
     let result = {
         let mut sessions = session::lock();
         let Some(s) = sessions.players.get_mut(&uuid) else { return };
-        let p = &mut s.profile;
-        let result = abilities::activate(&p.skills, &p.bar, &mut p.cooldowns, slot, now);
-        if let Ok(activation) = result {
-            p.cooldowns.prune(now);
-            s.dirty = true;
-            if activation.until > now {
-                s.end_buff(activation.ability);
-                s.buffs.push((activation.ability, activation.until));
+        let result = actions::activate(&mut s.profile, &mut s.mana, slot, now);
+        match result {
+            Ok(Activated::Ability { ability, until, .. }) => {
+                s.profile.cooldowns.prune(now);
+                s.dirty = true;
+                if until > now {
+                    s.end_buff(ability);
+                    s.buffs.push((ability, until));
+                }
             }
+            Ok(Activated::Spell { mana_spent, .. }) => {
+                s.profile.cooldowns.prune(now);
+                s.dirty = true;
+                s.mana_dirty = true;
+                let xp = sources::magic_xp(mana_spent);
+                drop(sessions);
+                session::lock().grant_xp(uuid, Skill::Magic, xp);
+            }
+            Err(_) => {}
         }
         result
     };
     match result {
         Err(e) => session::lock().notify(uuid, Notice::Refused(e.message())),
-        Ok(activation) => {
-            let duration = (activation.until - now) as i32;
-            apply(host, player, activation.ability, activation.level, duration);
+        Ok(Activated::Ability { ability, level, until }) => {
+            apply(host, player, ability, level, (until - now) as i32);
+        }
+        Ok(Activated::Spell { spell, tier, magic_level, .. }) => {
+            super::spells::cast(host, player, spell, tier, magic_level);
         }
     }
 }
@@ -145,16 +168,16 @@ fn apply(host: &mut dyn ServerHost, player: PlayerRef, ability: Ability, level: 
 }
 
 /// Everything an ability needs to know about its user.
-struct Ctx {
-    player: PlayerRef,
-    entity: EntityRef,
-    level: LevelRef,
-    pos: [f64; 3],
-    look: [f64; 3],
+pub(crate) struct Ctx {
+    pub player: PlayerRef,
+    pub entity: EntityRef,
+    pub level: LevelRef,
+    pub pos: [f64; 3],
+    pub look: [f64; 3],
 }
 
 impl Ctx {
-    fn new(host: &dyn ServerHost, player: PlayerRef) -> Option<Self> {
+    pub fn new(host: &dyn ServerHost, player: PlayerRef) -> Option<Self> {
         let entity = player.entity();
         Some(Self {
             player,
@@ -166,39 +189,39 @@ impl Ctx {
     }
 
     /// The look direction flattened onto the ground, unit length.
-    fn flat_look(&self) -> [f64; 3] {
+    pub fn flat_look(&self) -> [f64; 3] {
         let [x, _, z] = self.look;
         let len = (x * x + z * z).sqrt();
         if len < 1e-6 { [0.0, 0.0, 0.0] } else { [x / len, 0.0, z / len] }
     }
 
-    fn eye(&self) -> [f64; 3] {
+    pub fn eye(&self) -> [f64; 3] {
         [self.pos[0], self.pos[1] + 1.5, self.pos[2]]
     }
 
-    fn effect(&self, host: &mut dyn ServerHost, key: EffectKey, ticks: i32, amplifier: i32) {
+    pub fn effect(&self, host: &mut dyn ServerHost, key: EffectKey, ticks: i32, amplifier: i32) {
         if let Some(living) = host.living(self.entity) {
             living.add_effect(host, &ActiveEffect::new(key, ticks.max(1), amplifier, false, true, true));
         }
     }
 
-    fn particles(&self, host: &mut dyn ServerHost, key: ParticleKey, count: i32, spread: f64) {
+    pub fn particles(&self, host: &mut dyn ServerHost, key: ParticleKey, count: i32, spread: f64) {
         let at = [self.pos[0], self.pos[1] + 1.0, self.pos[2]];
         self.particles_at(host, key, at, count, spread);
     }
 
-    fn particles_at(&self, host: &mut dyn ServerHost, key: ParticleKey, at: [f64; 3], count: i32, spread: f64) {
+    pub fn particles_at(&self, host: &mut dyn ServerHost, key: ParticleKey, at: [f64; 3], count: i32, spread: f64) {
         let opts = ParticleOptions::simple(key);
         self.level.send_particles(host, &opts, None, at, [spread, spread, spread], 0.02, count);
     }
 
-    fn sound(&self, host: &mut dyn ServerHost, sound: &str, pitch: f32) {
+    pub fn sound(&self, host: &mut dyn ServerHost, sound: &str, pitch: f32) {
         self.level.play_sound(host, sound, self.pos, SoundSource::Players, 1.0, pitch);
     }
 
     /// Living, non-player entities within `radius`; with `front`, only those in the half-space
     /// the player faces (dot product of flat look and direction above `front`).
-    fn targets(&self, host: &dyn ServerHost, radius: f64, front: Option<f64>) -> Vec<EntityRef> {
+    pub fn targets(&self, host: &dyn ServerHost, radius: f64, front: Option<f64>) -> Vec<EntityRef> {
         let [px, py, pz] = self.pos;
         let min = [px - radius, py - 1.0, pz - radius];
         let max = [px + radius, py + 3.0, pz + radius];
@@ -229,7 +252,7 @@ impl Ctx {
     }
 
     /// Hurts every target as the player's attack; returns where each was hit.
-    fn strike(&self, host: &mut dyn ServerHost, radius: f64, front: Option<f64>, damage: f32) -> Vec<[f64; 3]> {
+    pub fn strike(&self, host: &mut dyn ServerHost, radius: f64, front: Option<f64>, damage: f32) -> Vec<[f64; 3]> {
         let mut hits = Vec::new();
         for e in self.targets(host, radius, front) {
             let at = e.position(host).map(|[x, y, z]| [x, y + 1.0, z]);
@@ -271,7 +294,7 @@ fn volley(host: &mut dyn ServerHost, ctx: &Ctx, level: u32) {
 }
 
 /// A UUID as NBT's four ints, most significant first.
-fn uuid_ints(uuid: u128) -> [i32; 4] {
+pub(crate) fn uuid_ints(uuid: u128) -> [i32; 4] {
     [(uuid >> 96) as u32 as i32, (uuid >> 64) as u32 as i32, (uuid >> 32) as u32 as i32, uuid as u32 as i32]
 }
 

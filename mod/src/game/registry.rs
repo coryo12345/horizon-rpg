@@ -1,6 +1,7 @@
 //! Lookups resolved once at startup: hooks whose hosts can't name registry entries, and keys
 //! that can only be requested from the `Registrar`.
 use crate::rpg::abilities::Ability;
+use crate::rpg::magic::{School, Spell};
 use crate::rpg::skills::{Skill, combat, sources};
 use mod_api::{EffectKey, ItemKey, ParticleKey, Registrar};
 use std::collections::HashMap;
@@ -14,6 +15,10 @@ pub struct Effects {
     pub resistance: EffectKey,
     pub absorption: EffectKey,
     pub slowness: EffectKey,
+    pub weakness: EffectKey,
+    pub wither: EffectKey,
+    pub regeneration: EffectKey,
+    pub glowing: EffectKey,
 }
 
 /// Particles the mod sends.
@@ -25,12 +30,24 @@ pub struct Particles {
     pub happy: ParticleKey,
     pub enchant: ParticleKey,
     pub angry: ParticleKey,
+    pub flame: ParticleKey,
+    pub snowflake: ParticleKey,
+    pub spark: ParticleKey,
+    pub heart: ParticleKey,
+    pub witch: ParticleKey,
+    pub portal: ParticleKey,
+    pub end_rod: ParticleKey,
+    pub soul: ParticleKey,
+    pub smoke: ParticleKey,
+    pub explosion: ParticleKey,
 }
 
 struct Keys {
     weapons: HashMap<ItemKey, Skill>,
     skill_icons: Vec<ItemKey>,
     ability_icons: Vec<ItemKey>,
+    spell_icons: Vec<ItemKey>,
+    tomes: Vec<ItemKey>,
     effects: Effects,
     particles: Particles,
 }
@@ -54,6 +71,10 @@ pub fn register(r: &mut dyn Registrar) {
         resistance: r.effect_key("minecraft:resistance"),
         absorption: r.effect_key("minecraft:absorption"),
         slowness: r.effect_key("minecraft:slowness"),
+        weakness: r.effect_key("minecraft:weakness"),
+        wither: r.effect_key("minecraft:wither"),
+        regeneration: r.effect_key("minecraft:regeneration"),
+        glowing: r.effect_key("minecraft:glowing"),
     };
     let particles = Particles {
         cloud: r.particle_key("minecraft:cloud"),
@@ -63,8 +84,20 @@ pub fn register(r: &mut dyn Registrar) {
         happy: r.particle_key("minecraft:happy_villager"),
         enchant: r.particle_key("minecraft:enchant"),
         angry: r.particle_key("minecraft:angry_villager"),
+        flame: r.particle_key("minecraft:flame"),
+        snowflake: r.particle_key("minecraft:snowflake"),
+        spark: r.particle_key("minecraft:electric_spark"),
+        heart: r.particle_key("minecraft:heart"),
+        witch: r.particle_key("minecraft:witch"),
+        portal: r.particle_key("minecraft:portal"),
+        end_rod: r.particle_key("minecraft:end_rod"),
+        soul: r.particle_key("minecraft:soul"),
+        smoke: r.particle_key("minecraft:large_smoke"),
+        explosion: r.particle_key("minecraft:explosion"),
     };
-    let _ = KEYS.set(Keys { weapons, skill_icons, ability_icons, effects, particles });
+    let spell_icons = Spell::ALL.iter().map(|s| r.item_key(s.icon_item())).collect();
+    let tomes = School::ALL.iter().map(|s| r.item_key(&s.tome_item())).collect();
+    let _ = KEYS.set(Keys { weapons, skill_icons, ability_icons, spell_icons, tomes, effects, particles });
 }
 
 /// The combat skill an item trains, if it's a known weapon.
@@ -89,4 +122,30 @@ pub fn effects() -> Option<&'static Effects> {
 
 pub fn particles() -> Option<&'static Particles> {
     KEYS.get().map(|k| &k.particles)
+}
+
+/// The item drawn as a spell's icon.
+pub fn spell_icon(spell: Spell) -> Option<ItemKey> {
+    let i = Spell::ALL.iter().position(|s| *s == spell)?;
+    KEYS.get()?.spell_icons.get(i).copied()
+}
+
+/// The icon of a bar action.
+pub fn action_icon(action: crate::rpg::actions::Action) -> Option<ItemKey> {
+    match action {
+        crate::rpg::actions::Action::Ability(a) => ability_icon(a),
+        crate::rpg::actions::Action::Spell(s) => spell_icon(s),
+    }
+}
+
+/// The tome item of a school.
+pub fn tome(school: School) -> Option<ItemKey> {
+    let i = School::ALL.iter().position(|s| *s == school)?;
+    KEYS.get()?.tomes.get(i).copied()
+}
+
+/// The school whose tome an item is, if it is one.
+pub fn tome_school(item: ItemKey) -> Option<School> {
+    let i = KEYS.get()?.tomes.iter().position(|k| *k == item)?;
+    School::ALL.get(i).copied()
 }

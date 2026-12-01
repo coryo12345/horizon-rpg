@@ -1,7 +1,7 @@
 //! What the client knows: its own synced profile (refreshed each client tick, since draw hooks
 //! get a read-only host that can't reach attachments) and the UI's state.
-use crate::game::attachments::PROFILE;
-use crate::rpg::abilities::Ability;
+use crate::game::attachments::{MANA, PROFILE};
+use crate::rpg::magic::{Mana, School};
 use crate::rpg::net::Request;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::ui::Rect;
@@ -13,11 +13,14 @@ use std::sync::{Mutex, MutexGuard};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     Character,
+    Spellbook,
 }
 
 pub struct ClientState {
     /// The local player's profile, as last synced from the server.
     pub profile: Option<PlayerProfile>,
+    pub mana: Option<Mana>,
+    pub selected_school: School,
     /// The page to show when the mod's screen is open.
     pub page: Page,
     pub selected_skill: Skill,
@@ -27,20 +30,22 @@ pub struct ClientState {
     pub screen_size: [f32; 2],
     /// The local level's game time at the last client tick (for cooldowns).
     pub now: u64,
-    /// Clickable ability rows drawn on the character sheet's last frame.
-    pub ability_hits: Vec<(Rect, Ability)>,
+    /// Clickable action rows (abilities, spells) drawn on the page's last frame.
+    pub action_hits: Vec<(Rect, String)>,
     /// Requests from input hooks (shared host), sent at the next client tick.
     pub outbox: Vec<Request>,
 }
 
 static STATE: Mutex<ClientState> = Mutex::new(ClientState {
     profile: None,
+    mana: None,
+    selected_school: School::Pyromancy,
     page: Page::Character,
     selected_skill: Skill::Mining,
     close_requested: false,
     screen_size: [0.0, 0.0],
     now: 0,
-    ability_hits: Vec::new(),
+    action_hits: Vec::new(),
     outbox: Vec::new(),
 });
 
@@ -55,8 +60,10 @@ pub fn refresh_profile(host: &mut dyn ClientHost) {
         return;
     };
     let profile = PROFILE.get_existing(host.attachments(), Holder::Player(player.uuid())).ok().flatten();
+    let mana = MANA.get_existing(host.attachments(), Holder::Player(player.uuid())).ok().flatten();
     let now = player.level(host).and_then(|l| l.game_time(host)).unwrap_or(0).max(0) as u64;
     let mut s = lock();
     s.profile = profile;
+    s.mana = mana;
     s.now = now;
 }

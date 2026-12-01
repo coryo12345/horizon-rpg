@@ -5,7 +5,7 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 4: Abilities** done and verified. Next: Phase 5 (magic).
+**Phase 5: Magic**, first cut done and verified. Next: Phase 6 (world plan).
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -61,16 +61,33 @@ build and test is `docs/DEVELOPMENT.md`.
 - [x] Entity spawning is queued in the session and done in `level_tick_post` (a level must be
       in place for `host.summon`).
 
+- [x] **Phase 5 magic (first cut).** Core `rpg/magic`: 7 schools, 15 spells (Firebolt,
+      Fireball, Flame Wave, Ice Shard, Frost Nova, Gust, Chain Lightning, Heal, Entangle,
+      Blink, Mana Shield, Life Drain, Wither Bolt, Smite, Sanctuary) with tiers I–V, mana
+      costs, cooldowns, power scaling with tier and Magic level; `Spellbook` in the profile;
+      `Mana` pool (own synced attachment `MANA`, regenerates every 10 ticks). `rpg/actions.rs`
+      unifies abilities and spells on the bar (`spell:<key>`). Starter kit: Leap + Firebolt I.
+      Adapter `game/spells.rs` (hitscan rays with particle trails, area effects, chain
+      lightning, blink teleport); `game/magic.rs` (tome items: one per school, generated
+      textures, custom data names spell + tier; reading learns/upgrades; mobs drop tomes,
+      witches/evokers most). Client: mana bar above hunger, spellbook page (`P`), spells on the
+      HUD bar. Commands: `/rpg tome <spell> [tier]`, `/rpg mana`; `/rpg bar` takes spells.
+      **Verified in game:** tome texture, name and lore; reading teaches Fireball II and is
+      consumed; spellbook page; mana bar; Firebolt sets a pig alight (+Magic XP); Fireball
+      blast without block damage.
+      Not yet play-tested individually: the other 13 spells, tome drops from mobs.
+
 ### Next up
 - [ ] Break-speed passive (`player_break_speed`, both sides; client uses `client::state`).
-- [ ] Phase 5: magic (mana, spells, tomes, gear attributes, spellbook page).
+- [ ] Gear: wands/staves/robes with mana and spell power (custom attributes).
+- [ ] **Phase 6: world plan** (kingdoms, settlements, roads), the biggest system.
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
 3. UI framework + keybinds ✅
 4. Abilities ✅
-5. Magic
+5. Magic ✅ (gear pending)
 6. World plan
 7. Placement (realm structure type, roads, buildings)
 8. NPCs

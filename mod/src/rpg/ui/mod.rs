@@ -1,6 +1,7 @@
 //! Screen layout and text shaping, engine-free: the adapter measures text and draws; these
 //! functions decide where things go, so layouts are unit tested.
 pub mod character;
+pub mod spellbook;
 
 /// A rectangle in GUI pixels: `x, y, w, h`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

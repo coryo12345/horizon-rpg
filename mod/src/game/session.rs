@@ -8,6 +8,7 @@
 //! Rule: never call into the host while holding [`SESSIONS`]'s lock (a host call can fire one of
 //! our hooks, which would lock again). Lock, compute, unlock, then act.
 use crate::rpg::abilities::Ability;
+use crate::rpg::magic::Mana;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::skills::{LevelUp, MAX_LEVEL, Skill};
 use crate::rpg::util::rng::Rng;
@@ -30,6 +31,9 @@ pub enum Notice {
 #[derive(Debug)]
 pub struct Session {
     pub profile: PlayerProfile,
+    pub mana: Mana,
+    /// Mana changed since it was last written to its attachment.
+    pub mana_dirty: bool,
     /// The player's current entity id (changes on respawn and dimension change).
     pub entity: u32,
     /// The profile changed since it was last written to the attachment.
@@ -89,6 +93,8 @@ pub struct Sessions {
     pub rng: Rng,
     /// The overworld's game time at the last server tick, for hooks that can't read it.
     pub now: u64,
+    /// Server ticks since start (for periodic work such as mana regeneration).
+    pub ticks: u64,
 }
 
 impl Sessions {
@@ -101,13 +107,16 @@ impl Sessions {
             spawns: Vec::new(),
             rng: Rng::new(0x5EED_0F_5E55_1045),
             now: 0,
+            ticks: 0,
         }
     }
 
-    pub fn join(&mut self, uuid: u128, entity: u32, profile: PlayerProfile) {
+    pub fn join(&mut self, uuid: u128, entity: u32, profile: PlayerProfile, mana: Mana) {
         self.by_entity.insert(entity, uuid);
         self.players.insert(uuid, Session {
             profile,
+            mana,
+            mana_dirty: true,
             entity,
             dirty: false,
             sneaking: false,

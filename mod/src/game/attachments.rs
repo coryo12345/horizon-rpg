@@ -3,6 +3,7 @@
 //! Every value is stored as one byte array produced by the core's codec, wrapped in a compound
 //! (`{d: [B; ...]}`), so the on-disk and synced format is whatever the core defines.
 use crate::rpg::MOD_ID;
+use crate::rpg::magic::Mana;
 use crate::rpg::profile::PlayerProfile;
 use crate::rpg::skills::placed::PlacedBlocks;
 use crate::rpg::util::codec::Codec;
@@ -29,6 +30,17 @@ pub static PROFILE: AttachmentType<PlayerProfile> = AttachmentType {
     default: PlayerProfile::default,
     codec: Some(AttachmentCodec { encode: encode::<PlayerProfile>, decode: decode::<PlayerProfile> }),
     copy_on_death: true,
+    sync: true,
+};
+
+/// A player's mana, separate from the profile because it changes constantly: syncing this
+/// small value is cheap, re-sending the whole profile isn't.
+pub static MANA: AttachmentType<Mana> = AttachmentType {
+    namespace: MOD_ID,
+    name: "mana",
+    default: Mana::default,
+    codec: Some(AttachmentCodec { encode: encode::<Mana>, decode: decode::<Mana> }),
+    copy_on_death: false,
     sync: true,
 };
 

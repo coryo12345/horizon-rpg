@@ -2,7 +2,8 @@
 use super::draw::{self, TEXT};
 use super::state;
 use crate::game::registry;
-use crate::rpg::abilities::{Ability, BAR_SLOTS, TPS};
+use crate::rpg::abilities::{BAR_SLOTS, TPS};
+use crate::rpg::actions::Action;
 use crate::rpg::ui::Rect;
 use mod_api::{ClientHost, GuiRenderPostEvent};
 
@@ -12,13 +13,16 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
     if event.gui_hidden || host.mod_screen().is_some() {
         return;
     }
-    let (profile, now) = {
+    let (profile, now, mana) = {
         let s = state::lock();
-        (s.profile.clone(), s.now)
+        (s.profile.clone(), s.now, s.mana)
     };
     let Some(profile) = profile else { return };
     let draw = &mut *event.batch;
     let [w, h] = draw.size();
+    if let Some(mana) = mana {
+        mana_bar(draw, w, h, mana);
+    }
     // Right of the vanilla hotbar (182 wide, centred, 22 tall at the bottom).
     let x0 = (w / 2.0 + 91.0 + 6.0).floor();
     let y0 = h - 22.0;
@@ -29,14 +33,14 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
         let r = Rect::new(x0 + slot as f32 * SLOT, y0, SLOT, SLOT + 2.0);
         draw.fill(r.arr(), 0xB0101010);
         draw::border(draw, r, 0xFF3A3328);
-        let ability = profile.bar.get(slot).and_then(Ability::from_key);
-        if let Some(ability) = ability {
-            if let Some(icon) = registry::ability_icon(ability) {
+        let action = profile.bar.get(slot).and_then(Action::parse);
+        if let Some(action) = action {
+            if let Some(icon) = registry::action_icon(action) {
                 draw.item(icon, [r.x + 2.0, r.y + 3.0], 16.0);
             }
-            let remaining = profile.cooldowns.remaining(ability.key(), now);
+            let remaining = profile.cooldowns.remaining(&action.key(), now);
             if remaining > 0 {
-                let total = ability.cooldown_ticks(profile.skills.level(ability.skill())).max(1);
+                let total = action.cooldown_ticks(&profile).max(1);
                 let frac = (remaining as f32 / total as f32).min(1.0);
                 let fill_h = ((r.h - 2.0) * frac).ceil();
                 draw.fill([r.x + 1.0, r.bottom() - 1.0 - fill_h, r.w - 2.0, fill_h], 0xA0000000);
@@ -46,4 +50,12 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
         }
         draw.text(&(slot + 1).to_string(), [r.x + 2.0, r.y + 1.0], 0xFFB8AE90, true);
     }
+}
+
+/// A slim mana bar above the hunger bar.
+fn mana_bar(draw: &mut dyn mod_api::DrawContext, w: f32, h: f32, mana: crate::rpg::magic::Mana) {
+    let r = Rect::new((w / 2.0 + 10.0).floor(), h - 46.0, 81.0, 5.0);
+    draw::progress_bar(draw, r, mana.fraction() as f64, 0x4A7CF0);
+    let label = format!("{:.0}", mana.current.floor());
+    draw.text(&label, [r.right() + 3.0, r.y - 2.0], 0xFF8FB4FF, true);
 }

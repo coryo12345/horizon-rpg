@@ -1,5 +1,5 @@
 //! The mod's one screen (`mod_screen_open`), routed to the page the state names.
-use super::character;
+use super::{character, spellbook};
 use super::state::{self, Page};
 use crate::rpg::MOD_ID;
 use mod_api::{ClientHost, Flow, ScreenMouseButtonPressedPreEvent, ScreenRenderPostEvent};
@@ -20,6 +20,7 @@ pub fn render(host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
     };
     match page {
         Page::Character => character::render(host, &mut *event.draw, event.screen.mouse),
+        Page::Spellbook => spellbook::render(&mut *event.draw, event.screen.mouse),
     }
 }
 
@@ -30,6 +31,7 @@ pub fn mouse_pressed(host: &dyn ClientHost, event: &mut ScreenMouseButtonPressed
     let page = state::lock().page;
     let handled = match page {
         Page::Character => character::click(event.screen.mouse),
+        Page::Spellbook => spellbook::click(event.screen.mouse),
     };
     if handled { Flow::Cancel } else { Flow::Continue }
 }
