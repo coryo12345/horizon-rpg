@@ -1,0 +1,8 @@
+[package]
+name = "mod-rpg"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# The pinned SDK's API crate (.horizon/sdk is local-only; the launcher builds against its own copy).
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }

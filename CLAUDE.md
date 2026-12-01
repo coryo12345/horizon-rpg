@@ -17,3 +17,6 @@ github mirror (main repo is unavailable temporarily)
 * https://playhorizon.dev/docs/content-mods
 * https://playhorizon.dev/docs/test-a-mod
 * https://playhorizon.dev/docs/apis
+## Project state
+* Resume from `docs/PROGRESS.md` (where we left off), plan in `docs/DESIGN.md`, build/test in `docs/DEVELOPMENT.md`.
+* Record every asset's origin in `ASSETS.md`.

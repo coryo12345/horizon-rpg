@@ -1,0 +1,13 @@
+# Test harness for the engine-free core in mod/src/rpg. It mounts that directory as `crate::rpg`
+# (see src/lib.rs), so `cargo test --manifest-path core-tests/Cargo.toml` tests the exact code
+# the mod ships, without the Horizon SDK.
+[package]
+name = "rpg-core-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
