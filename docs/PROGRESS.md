@@ -6,8 +6,8 @@ build and test is `docs/DEVELOPMENT.md`.
 ## Where we are
 
 Phases 1–11 work in game: skills, abilities, magic, the generated realm, NPCs, quests,
-trading, delves with bosses, and affixed gear. Next: travellers on roads, NPC skins, then
-Phase 12 polish.
+trading, delves with bosses, and affixed gear. Next: Phase 12 polish (config,
+balance, server guide), settlement walls and gates.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -165,7 +165,16 @@ Phase 12 polish.
       (legs and arms swing with the walk cycle, head turns and tips, topples on death) textured
       with generated grey 16×16 sprites (`textures/entity/npc_*`) tinted per resident.
       **Verified in game:** distinct residents (blacksmith in apron, farmers in tunics).
-- [ ] Travellers on roads (merchants, patrols, pilgrims), guards at gates.
+- [x] Travellers on roads: core `rpg/npc/travel.rs` (appear 40–90 blocks from a player on a road
+      outside towns; walk 14-block steps along the road) and `npc::traveller` (merchants who
+      trade, road wardens, pilgrims; named in the road's kingdom's language; id with
+      `settlement = TRAVELLER`). The director sends one every ~25 s while fewer than two are
+      near a player, on standable ground; they leave at the road's end or when nobody is within
+      160 blocks; one stuck in rough terrain hops ahead while unseen (or leaves after ~40 s).
+      Not saved: ones left from a previous session are discarded. `/rpg npcs` shows where each
+      NPC is heading. **Verified in game:** merchants, wardens and pilgrims appear and talk
+      ("Travelling Merchant" with Trade), a merchant walked 33 blocks along its road in 15 s.
+- [ ] Guards at gates (settlements have no walls or gates yet).
 - [x] **Phase 9 quests.** Core `rpg/quest`: `Quest` = giver + `Objective` (Gather, Hunt — optionally
       near a place, Clear a bandit camp, Deliver a letter to a resident of another settlement,
       Explore a POI, Practice a skill) + `Reward` (coins priced from the objective's worth ×

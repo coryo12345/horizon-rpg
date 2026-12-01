@@ -41,6 +41,10 @@ struct Brain {
     /// Someone they're talking to: the player's entity, eye position, and the director tick
     /// the conversation lapses at if nothing more is said.
     listener: Option<(u32, [f64; 3], u64)>,
+    /// A traveller's road and direction (residents have none).
+    travel: Option<(u16, bool)>,
+    /// Where they were at the last refresh, and how many refreshes they've barely moved.
+    last: Option<([f64; 3], u8)>,
 }
 
 /// A conversation holds an NPC this many director ticks (20 game ticks each) after the last word.
@@ -272,9 +276,10 @@ pub fn resident_near(host: &mut dyn ServerHost, player: PlayerRef, entity: u32) 
 /// A conversation step: the greeting (`choice` None) or an answer. None if they can't talk.
 fn reply(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Option<Choice>) -> Option<Reply> {
     let (realm, id, day_time) = resident_near(host, player, entity)?;
-    let layout = realm.index.layout(id.settlement)?;
-    let settlement = realm.plan.settlement(id.settlement)?;
-    let npc = core::npc(&realm.plan, layout, id)?;
+    let at = host.entity(entity).and_then(|e| e.position(host)).map_or([0, 0], |p| [p[0] as i32, p[2] as i32]);
+    let (npc, home) = person(&realm, id, at)?;
+    let layout = realm.index.layout(home)?;
+    let settlement = realm.plan.settlement(home)?;
     let name = player.name(host).unwrap_or_else(|| "traveller".into());
     let carried = quests::counts(host, player);
     let have = |item: &str| carried.get(item).copied().unwrap_or(0);
@@ -319,6 +324,9 @@ pub fn on_level_tick(host: &mut dyn ServerHost, level: LevelRef) {
     if tick % 40 == 0 {
         move_in(host, level, &realm, day_time);
     }
+    if tick % 200 == 100 {
+        send_travellers(host, level, &realm);
+    }
 }
 
 /// The realm of the overworld the players are in.
@@ -352,19 +360,24 @@ fn identify_joined(host: &mut dyn ServerHost) {
     let joined = with(|w| std::mem::take(&mut w.joined));
     for entity in joined {
         match NPC.get_existing(host, Holder::Entity(entity)) {
+            Ok(Some(StoredNpc { id: Some(id), .. })) if id.is_traveller() && !with(|w| w.brains.contains_key(&entity)) => {
+                // Travellers from an earlier session: they've long since moved on.
+                if let Some(e) = host.entity(entity) {
+                    e.discard(host);
+                }
+            }
             Ok(Some(StoredNpc { id: Some(id), look })) => {
                 let_through_doors(host, entity);
                 if look.is_none() {
                     // Moved in before residents had looks: give them one now.
                     if let Some(realm) = host.entity(entity).and_then(|_| current_realm(host))
-                        && let Some(layout) = realm.index.layout(id.settlement)
-                        && let Some(n) = core::npc(&realm.plan, layout, id)
+                        && let Some((n, _)) = person(&realm, id, [0, 0])
                     {
                         let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&n)) });
                     }
                 }
                 with(|w| {
-                    w.brains.entry(entity).or_insert(Brain { id, target: None, listener: None });
+                    w.brains.entry(entity).or_insert(Brain { id, target: None, listener: None, travel: None, last: None });
                 })
             }
             // A bare `rpg:npc` (from /summon): it stays a nameless wanderer.
@@ -384,6 +397,9 @@ fn bury_dead(host: &mut dyn ServerHost, day_time: u64) {
     with(|w| {
         for entity in &deaths {
             if let Some(brain) = w.brains.remove(entity) {
+                if brain.id.is_traveller() {
+                    continue;
+                }
                 if let Some((_, pop)) = w.population.as_mut() {
                     pop.0.remove(&brain.id);
                 }
@@ -418,14 +434,129 @@ fn follow_listeners(host: &mut dyn ServerHost, now: u64) {
     }
 }
 
+/// Who an NPC is (a resident or a traveller), and the settlement whose talk they share: their
+/// own, or for a traveller the nearer end of their road (`near` is where they are).
+pub fn person(realm: &Realm, id: NpcId, near: [i32; 2]) -> Option<(core::Npc, u16)> {
+    if id.is_traveller() {
+        let npc = core::traveller(&realm.plan, id)?;
+        let road = realm.plan.roads.get(id.plot as usize)?;
+        let home = *road.ends.iter().min_by_key(|e| realm.plan.settlement(**e).map_or(i64::MAX, |s| dist(s.center, near) as i64))?;
+        return Some((npc, home));
+    }
+    let layout = realm.index.layout(id.settlement)?;
+    Some((core::npc(&realm.plan, layout, id)?, id.settlement))
+}
+
+/// Points a traveller at the next stretch of their road; at the road's end, or with nobody
+/// around, they go on their way (out of the world).
+fn walk_road(host: &mut dyn ServerHost, realm: &Realm, entity: u32, road: u16, forward: bool) {
+    let Some(pos) = host.entity(entity).and_then(|e| e.position(host)) else { return };
+    let here = [pos[0] as i32, pos[2] as i32];
+    let watched = host
+        .players()
+        .server_players()
+        .into_iter()
+        .filter_map(|p| p.entity().position(host))
+        .any(|p| ((p[0] - pos[0]).powi(2) + (p[2] - pos[2]).powi(2)).sqrt() < 160.0);
+    let next = crate::rpg::npc::travel::next_waypoint(&realm.plan, road, forward, here);
+    // Count refreshes spent in place (not while someone talks to them).
+    let talking = with(|w| w.brains.get(&entity).is_some_and(|b| b.listener.is_some()));
+    let stuck = with(|w| {
+        let b = w.brains.get_mut(&entity)?;
+        let moved = b.last.is_none_or(|(p, _)| ((p[0] - pos[0]).powi(2) + (p[2] - pos[2]).powi(2)).sqrt() > 1.0);
+        let n = if moved || talking { 0 } else { b.last.map_or(0, |(_, n)| n.saturating_add(1)) };
+        b.last = Some((pos, n));
+        Some(n)
+    })
+    .unwrap_or(0);
+    let gone = next.is_none() || !watched || stuck >= 8;
+    let (Some(next), false) = (next, gone) else {
+        if let Some(e) = host.entity(entity) {
+            e.discard(host);
+        }
+        with(|w| w.brains.remove(&entity));
+        return;
+    };
+    let Some(y) = ground(host, next) else { return };
+    let seen = host
+        .players()
+        .server_players()
+        .into_iter()
+        .filter_map(|p| p.entity().position(host))
+        .any(|p| ((p[0] - pos[0]).powi(2) + (p[2] - pos[2]).powi(2)).sqrt() < 24.0);
+    if stuck >= 2 && !seen {
+        // Blocked (a fence, a ledge): skip ahead along the road while nobody's looking.
+        if let Some(e) = host.entity(entity) {
+            let _ = e.teleport_to(host, [next[0] as f64 + 0.5, y as f64, next[1] as f64 + 0.5], None);
+        }
+    }
+    with(|w| {
+        if let Some(b) = w.brains.get_mut(&entity) {
+            b.target = Some(([next[0] as f64 + 0.5, y as f64, next[1] as f64 + 0.5], 2.0));
+        }
+    });
+}
+
+/// Every ten seconds: a traveller may appear on a road near a player with few around.
+fn send_travellers(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm) {
+    let players: Vec<[f64; 3]> =
+        level.online_players(host).unwrap_or_default().into_iter().filter_map(|p| p.entity().position(host)).collect();
+    let travellers: Vec<[f64; 3]> = with(|w| w.brains.iter().filter(|(_, b)| b.travel.is_some()).map(|(e, _)| *e).collect::<Vec<_>>())
+        .into_iter()
+        .filter_map(|e| host.entity(e)?.position(host))
+        .collect();
+    let tick = TICKS.load(Ordering::Relaxed);
+    for p in players {
+        let near = travellers.iter().filter(|t| ((t[0] - p[0]).powi(2) + (t[2] - p[2]).powi(2)).sqrt() < 128.0).count();
+        let mut rng = crate::rpg::util::rng::Rng::new(tick ^ (p[0] as i64 as u64).rotate_left(17) ^ p[2] as i64 as u64);
+        if near >= 2 || !rng.chance(0.4) {
+            continue;
+        }
+        let Some(start) = crate::rpg::npc::travel::start_near(&realm.plan, [p[0] as i32, p[2] as i32], &mut rng) else { continue };
+        let Some(at) = realm.plan.roads.get(start.road as usize).and_then(|r| r.path.get(start.at)).copied() else { continue };
+        if !level.is_loaded(host, [at[0], 64, at[1]]) {
+            continue;
+        }
+        let Some(y) = ground(host, at) else { continue };
+        if !standable(host, level, [at[0], y, at[1]]) {
+            continue;
+        }
+        let id = NpcId { settlement: core::TRAVELLER, plot: start.road, slot: rng.below(256) as u8 };
+        let Some(npc) = core::traveller(&realm.plan, id) else { continue };
+        let pos = [at[0] as f64 + 0.5, y as f64, at[1] as f64 + 0.5];
+        let Some(entity) = host.summon(OVERWORLD, KIND, pos, Compound::default()) else { continue };
+        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&npc)) });
+        if let Some(e) = host.entity(entity) {
+            let _ = e.set_custom_name(host, Some(text::colored(npc.full_name(), 0xE8E2D0)));
+        }
+        let_through_doors(host, entity);
+        with(|w| {
+            w.brains.insert(entity, Brain { id, target: None, listener: None, travel: Some((start.road, start.forward)), last: None });
+        });
+        walk_road(host, realm, entity, start.road, start.forward);
+    }
+}
+
+/// Whether a person fits at `pos`: two air blocks on something solid (not a lamp post or water).
+fn standable(host: &dyn ServerHost, level: LevelRef, pos: [i32; 3]) -> bool {
+    let state = |p: [i32; 3]| level.block_state(host, p).and_then(|s| host.block_state_string(s)).unwrap_or_default();
+    let air = |s: &str| s == "minecraft:air" || s.starts_with("minecraft:short_grass") || s.starts_with("minecraft:tall_grass");
+    let below = state([pos[0], pos[1] - 1, pos[2]]);
+    air(&state(pos)) && air(&state([pos[0], pos[1] + 1, pos[2]])) && !air(&below) && !below.contains("water") && !below.contains("fence") && !below.contains("lantern")
+}
+
 /// Ground height at a column, if it's loaded.
 fn ground(host: &mut dyn ServerHost, at: [i32; 2]) -> Option<i32> {
     host.surface_heights(OVERWORLD, &[(at[0], at[1])], Heightmap::MotionBlockingNoLeaves).ok()?.first().copied().flatten()
 }
 
 fn refresh_targets(host: &mut dyn ServerHost, realm: &Realm, day_time: u64) {
-    let live: Vec<(u32, NpcId)> = with(|w| w.brains.iter().map(|(e, b)| (*e, b.id)).collect());
-    for (entity, id) in live {
+    let live: Vec<(u32, NpcId, Option<(u16, bool)>)> = with(|w| w.brains.iter().map(|(e, b)| (*e, b.id, b.travel)).collect());
+    for (entity, id, travel) in live {
+        if let Some((road, forward)) = travel {
+            walk_road(host, realm, entity, road, forward);
+            continue;
+        }
         let Some(layout) = realm.index.layout(id.settlement) else { continue };
         let Some(s) = realm.plan.settlement(id.settlement) else { continue };
         let Some(npc) = core::npc(&realm.plan, layout, id) else { continue };
@@ -487,7 +618,7 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
         }
         let_through_doors(host, entity);
         with(|w| {
-            w.brains.insert(entity, Brain { id, target: None, listener: None });
+            w.brains.insert(entity, Brain { id, target: None, listener: None, travel: None, last: None });
             w.dead.remove(&id);
             if let Some((_, pop)) = w.population.as_mut() {
                 pop.0.insert(id);
@@ -588,10 +719,11 @@ pub fn report(host: &mut dyn ServerHost, asker: Option<PlayerRef>) -> Vec<mod_ap
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (d, e, id) in near.into_iter().take(10) {
-        let Some(layout) = realm.index.layout(id.settlement) else { continue };
-        let Some(n) = core::npc(&realm.plan, layout, id) else { continue };
+        let Some((n, _)) = person(&realm, id, [me[0] as i32, me[2] as i32]) else { continue };
         let trade = if n.profession.trades() { ", trades" } else { "" };
-        out.push(text::colored(format!("  #{e} {} — {}{trade}, {d:.0} blocks", n.full_name(), n.profession.name()), 0xE8E2D0));
+        let road = if id.is_traveller() { ", on the road" } else { "" };
+        let heading = with(|w| w.brains.get(&e).and_then(|b| b.target)).map_or(String::from(", idle"), |(t, _)| format!(", heading to {:.0} {:.0} {:.0}", t[0], t[1], t[2]));
+        out.push(text::colored(format!("  #{e} {} — {}{trade}{road}, {d:.0} blocks{heading}", n.full_name(), n.profession.name()), 0xE8E2D0));
     }
     out
 }

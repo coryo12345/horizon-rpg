@@ -5,17 +5,16 @@ use super::npc::resident_near;
 use super::quests::{charge, counts, give, give_coins, purse_value, take};
 use super::session::{self, Notice};
 use crate::rpg::economy::shop::{Shop, ShopView};
-use crate::rpg::npc as core;
 use crate::rpg::npc::schedule::DAY;
 use mod_api::{PlayerRef, ServerHost, SoundSource};
 
 /// The trader's shop and its screen for `player`, if they're close enough to trade.
 fn build(host: &mut dyn ServerHost, player: PlayerRef, entity: u32) -> Option<(Shop, ShopView)> {
     let (realm, id, day_time) = resident_near(host, player, entity)?;
-    let layout = realm.index.layout(id.settlement)?;
-    let settlement = realm.plan.settlement(id.settlement)?;
+    let at = host.entity(entity).and_then(|e| e.position(host)).map_or([0, 0], |p| [p[0] as i32, p[2] as i32]);
+    let (npc, home) = super::npc::person(&realm, id, at)?;
+    let settlement = realm.plan.settlement(home)?;
     let kingdom = realm.plan.kingdom(settlement.kingdom)?;
-    let npc = core::npc(&realm.plan, layout, id)?;
     if !npc.profession.trades() {
         return None;
     }

@@ -249,7 +249,16 @@ fn view(npc: &Npc, scene: &Scene<'_>, text: String) -> DialogueView {
 }
 
 fn page(npc: &Npc, scene: &Scene<'_>, text: String, choices: Vec<Answer>) -> DialogueView {
-    DialogueView { entity: scene.entity, name: npc.full_name(), title: npc.profession.title(&scene.settlement.name), text, choices }
+    let title = if npc.id.is_traveller() {
+        match npc.profession {
+            Profession::Merchant => "Travelling Merchant".to_string(),
+            Profession::Guard => "Road Warden".to_string(),
+            _ => "Pilgrim".to_string(),
+        }
+    } else {
+        npc.profession.title(&scene.settlement.name)
+    };
+    DialogueView { entity: scene.entity, name: npc.full_name(), title, text, choices }
 }
 
 fn turn_in_answers(npc: &Npc, scene: &Scene<'_>) -> Vec<Answer> {
@@ -281,6 +290,11 @@ pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
         Choice::Back => return plain(Some(open(npc, scene))),
         Choice::Talk => rumour(npc, scene, &mut rng),
         Choice::Directions => directions(scene),
+        Choice::Work if npc.id.is_traveller() => match npc.profession {
+            Profession::Guard => "We keep the road safe. If you see bandits, tell the nearest guard post.".into(),
+            Profession::Priest => "I walk to the shrines. The road is my prayer.".into(),
+            _ => "I'm only passing through, friend. But my wares are for sale.".into(),
+        },
         Choice::Work => return plain(Some(work(npc, scene))),
         Choice::Offer(i) => return plain(offer(npc, scene, i as usize)),
         Choice::Accept(i) => return accept(npc, scene, i as usize),
@@ -469,7 +483,7 @@ fn directions(scene: &Scene<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rpg::npc::{npc, residents};
+    use crate::rpg::npc::{NpcId, npc, residents};
     use crate::rpg::world::index::PlanIndex;
     use crate::rpg::world::planner::{PlanConfig, plan};
     use crate::rpg::world::terrain::FakeTerrain;
@@ -511,6 +525,26 @@ mod tests {
                 }
                 assert!(answer(&n, &scene, Choice::Farewell).view.is_none());
             }
+        }
+    }
+
+    #[test]
+    fn travellers_talk_and_trade() {
+        let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        let log = QuestLog::default();
+        let have = |_: &str| 0;
+        let road = &plan.roads[0];
+        let s = plan.settlement(road.ends[1]).unwrap();
+        let layout = index.layout(s.id).unwrap();
+        for slot in 0..4 {
+            let n = crate::rpg::npc::traveller(&plan, NpcId { settlement: crate::rpg::npc::TRAVELLER, plot: 0, slot }).unwrap();
+            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have };
+            let first = open(&n, &scene);
+            assert!(!first.title.contains(&s.name), "{}", first.title);
+            let work = answer(&n, &scene, Choice::Work).view.unwrap();
+            assert!(!work.choices.iter().any(|a| matches!(a.choice, Choice::Offer(_))));
+            assert_eq!(first.choices.iter().any(|a| a.choice == Choice::Trade), n.profession.trades());
         }
     }
 

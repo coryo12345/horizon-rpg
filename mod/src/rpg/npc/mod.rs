@@ -3,6 +3,7 @@
 pub mod dialogue;
 pub mod look;
 pub mod schedule;
+pub mod travel;
 
 use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
 use crate::rpg::util::hash::{combine, hash_str};
@@ -18,6 +19,15 @@ pub struct NpcId {
     pub settlement: u16,
     pub plot: u16,
     pub slot: u8,
+}
+
+/// The `settlement` of a traveller's id: they belong to a road (`plot` is the road).
+pub const TRAVELLER: u16 = u16::MAX;
+
+impl NpcId {
+    pub const fn is_traveller(&self) -> bool {
+        self.settlement == TRAVELLER
+    }
 }
 
 impl Codec for NpcId {
@@ -171,6 +181,45 @@ pub fn residents(plan: &WorldPlan, layout: &Layout) -> Vec<NpcId> {
             (0..residents_of(p, s.kind).len()).map(move |slot| NpcId { settlement: layout.settlement, plot: p.id, slot: slot as u8 })
         })
         .collect()
+}
+
+/// What travellers on a road are: merchants, patrols and pilgrims.
+pub fn traveller_profession(slot: u8) -> Profession {
+    match slot % 4 {
+        0 | 3 => Profession::Merchant,
+        1 => Profession::Guard,
+        _ => Profession::Priest,
+    }
+}
+
+/// A traveller on road `id.plot` (`id.slot` tells them apart), named in the language of the
+/// kingdom the road starts in.
+pub fn traveller(plan: &WorldPlan, id: NpcId) -> Option<Npc> {
+    if !id.is_traveller() {
+        return None;
+    }
+    let road = plan.roads.get(id.plot as usize)?;
+    let from = plan.settlement(road.ends[0])?;
+    let k = plan.kingdom(from.kingdom)?;
+    let seed = combine(plan.seed, hash_str(&format!("traveller/{}/{}", id.plot, id.slot)));
+    let mut rng = Rng::new(seed);
+    let lang = k.language();
+    let family = lang.family_name(&mut rng);
+    let name = lang.person_name(&mut rng);
+    let first = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Kind);
+    let mut second = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Curious);
+    if second == first {
+        second = Trait::ALL[(Trait::ALL.iter().position(|t| *t == first).unwrap_or(0) + 3) % Trait::ALL.len()];
+    }
+    let profession = traveller_profession(id.slot);
+    let tags = vec![
+        format!("profession:{}", profession.name()),
+        "place:road".to_string(),
+        format!("kingdom:{}", k.id),
+        format!("trait:{}", first.name()),
+        format!("trait:{}", second.name()),
+    ];
+    Some(Npc { id, name, family, profession, traits: [first, second], home: 0, work: None, seed, tags })
 }
 
 /// A resident, in full.
