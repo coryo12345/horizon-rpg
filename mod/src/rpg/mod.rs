@@ -10,6 +10,7 @@
 pub mod abilities;
 pub mod actions;
 pub mod boss;
+pub mod config;
 pub mod economy;
 pub mod loot;
 pub mod magic;

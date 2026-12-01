@@ -9,7 +9,7 @@ use super::registry;
 use super::session;
 use super::text::{self, GOLD, GREY, WHITE};
 use super::worldgen::realm_for;
-use crate::rpg::boss::{self, Boss, Move, RESET_DAYS};
+use crate::rpg::boss::{self, Boss, Move};
 use crate::rpg::loot::{Gear, Rarity};
 use crate::rpg::npc::schedule::DAY;
 use crate::rpg::util::rng::Rng;
@@ -106,7 +106,7 @@ pub fn on_tick(host: &mut dyn ServerHost) {
         let here = [pos[0] as i32, pos[2] as i32];
         for poi in realm.plan.pois.iter().filter(|p| p.kind == PoiKind::Dungeon && dist(p.pos, here) < 120.0) {
             let fell = cleared.0.get(&poi.id).copied();
-            let rested = fell.is_none_or(|d| day >= d + RESET_DAYS);
+            let rested = fell.is_none_or(|d| day >= d + super::config::get().delve_reset_days);
             if fell.is_some() && rested && dist(poi.pos, here) < 10.0 {
                 cleared.0.remove(&poi.id);
                 save_cleared(host, cleared.clone());
@@ -329,7 +329,7 @@ pub fn on_death(host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
         text::bold(format!("{} ", b.name), 0xE05AF2),
         text::colored("has fallen", WHITE),
         text::colored(delve.map(|d| format!(" in {d}")).unwrap_or_default(), GREY),
-        text::colored(format!(". It will return in {RESET_DAYS} days."), GREY),
+        text::colored(format!(". It will return in {} days.", super::config::get().delve_reset_days), GREY),
     ]);
     for p in host.players().server_players() {
         let _ = p.tell(host, line.clone());

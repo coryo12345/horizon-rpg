@@ -13,7 +13,7 @@ use mod_api::{
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
     RegistrationContext, PlayerBrewedPotionEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
-    RunModCommandEvent, PlayerBreakSpeedEvent, RegisterEntityRenderersEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
+    RunModCommandEvent, PlayerBreakSpeedEvent, RegisterConfigsEvent, ConfigLoadingEvent, ConfigReloadingEvent, RegisterEntityRenderersEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
 };
 
 #[derive(Default)]
@@ -162,6 +162,18 @@ impl Hooks for Mod {
 
     fn register_entity_renderers(&self, _context: &RegistrationContext, event: &mut RegisterEntityRenderersEvent<'_>) {
         game::client::npc_render::register(event);
+    }
+
+    fn register_configs(&self, _host: HostSide<'_>, event: &mut RegisterConfigsEvent<'_>) {
+        game::config::register(event);
+    }
+
+    fn config_loading(&self, _host: HostSide<'_>, event: &mut ConfigLoadingEvent<'_>) {
+        game::config::load(event.config);
+    }
+
+    fn config_reloading(&self, _host: HostSide<'_>, event: &mut ConfigReloadingEvent<'_>) {
+        game::config::load(event.config);
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {

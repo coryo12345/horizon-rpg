@@ -28,7 +28,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub const KIND: &str = "rpg:npc";
 const OVERWORLD: &str = "minecraft:overworld";
 /// Residents move in when a player comes this close to their home.
-const SPAWN_REACH: f64 = 80.0;
 /// At most this many move in per director pass, to spread the cost.
 const SPAWNS_PER_PASS: usize = 4;
 /// How close a player must stay to keep talking.
@@ -499,6 +498,10 @@ fn walk_road(host: &mut dyn ServerHost, realm: &Realm, entity: u32, road: u16, f
 
 /// Every ten seconds: a traveller may appear on a road near a player with few around.
 fn send_travellers(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm) {
+    let config = super::config::get();
+    if !config.travellers {
+        return;
+    }
     let players: Vec<[f64; 3]> =
         level.online_players(host).unwrap_or_default().into_iter().filter_map(|p| p.entity().position(host)).collect();
     let travellers: Vec<[f64; 3]> = with(|w| w.brains.iter().filter(|(_, b)| b.travel.is_some()).map(|(e, _)| *e).collect::<Vec<_>>())
@@ -509,7 +512,7 @@ fn send_travellers(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm) {
     for p in players {
         let near = travellers.iter().filter(|t| ((t[0] - p[0]).powi(2) + (t[2] - p[2]).powi(2)).sqrt() < 128.0).count();
         let mut rng = crate::rpg::util::rng::Rng::new(tick ^ (p[0] as i64 as u64).rotate_left(17) ^ p[2] as i64 as u64);
-        if near >= 2 || !rng.chance(0.4) {
+        if near >= config.travellers_near_player as usize || !rng.chance(0.4) {
             continue;
         }
         let Some(start) = crate::rpg::npc::travel::start_near(&realm.plan, [p[0] as i32, p[2] as i32], &mut rng) else { continue };
@@ -577,6 +580,7 @@ fn refresh_targets(host: &mut dyn ServerHost, realm: &Realm, day_time: u64) {
 /// Spawns residents whose homes players are near and who don't exist yet.
 fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: u64) {
     let day = day_time / schedule::DAY;
+    let reach = super::config::get().resident_reach;
     let players: Vec<[f64; 3]> =
         level.online_players(host).unwrap_or_default().into_iter().filter_map(|p| p.entity().position(host)).collect();
     let wanted: Vec<NpcId> = with(|w| {
@@ -584,10 +588,10 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
         let Some((_, pop)) = w.population.as_ref() else { return wanted };
         for p in &players {
             let here = [p[0] as i32, p[2] as i32];
-            for s in realm.plan.settlements.iter().filter(|s| dist(s.center, here) < s.radius as f64 + SPAWN_REACH) {
+            for s in realm.plan.settlements.iter().filter(|s| dist(s.center, here) < s.radius as f64 + reach) {
                 let Some(layout) = realm.index.layout(s.id) else { continue };
                 for id in core::residents(&realm.plan, layout) {
-                    let near = layout.plots.get(id.plot as usize).is_some_and(|plot| dist(plot.door(), here) < SPAWN_REACH);
+                    let near = layout.plots.get(id.plot as usize).is_some_and(|plot| dist(plot.door(), here) < reach);
                     let waiting = w.dead.get(&id).is_some_and(|d| day < *d);
                     if near && !waiting && !pop.0.contains(&id) && !wanted.contains(&id) {
                         wanted.push(id);

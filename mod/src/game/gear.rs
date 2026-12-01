@@ -116,7 +116,7 @@ pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'
     let Some(pos) = host.entity(event.entity).and_then(|e| e.position(host)) else { return };
     let gear = {
         let mut sessions = session::lock();
-        if !sessions.rng.chance(0.035) {
+        if !sessions.rng.chance(super::config::get().gear_drop_chance) {
             return;
         }
         let level = loot::level_at((pos[0] * pos[0] + pos[2] * pos[2]).sqrt());

@@ -5,8 +5,6 @@ use crate::rpg::util::rng::Rng;
 use crate::rpg::world::build::dungeon::{self, Theme};
 use crate::rpg::world::plan::{Poi, WorldPlan, dist};
 
-/// Days before a cleared delve fills up again.
-pub const RESET_DAYS: u32 = 3;
 
 /// A boss's identity and stats.
 #[derive(Clone, Debug, PartialEq)]

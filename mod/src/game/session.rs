@@ -169,7 +169,11 @@ impl Sessions {
             return;
         }
         // Gear of wisdom speeds learning.
-        let amount = ((amount as f32) * (1.0 + s.gear.xp_bonus)).round() as u64;
+        let multiplier = (1.0 + s.gear.xp_bonus as f64) * crate::game::config::get().xp_multiplier;
+        let amount = ((amount as f64) * multiplier).round() as u64;
+        if amount == 0 {
+            return;
+        }
         let level_up = s.profile.skills.add_xp(skill, amount);
         s.dirty = true;
         s.notices.push(Notice::Xp { skill, amount });

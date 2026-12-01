@@ -128,7 +128,7 @@ pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'
     if event.player.is_none() || !event.recently_hit {
         return Flow::Continue;
     }
-    let chance = tome_chance(event.kind);
+    let chance = (tome_chance(event.kind) * super::config::get().tome_drop_multiplier).min(1.0);
     if chance <= 0.0 {
         return Flow::Continue;
     }

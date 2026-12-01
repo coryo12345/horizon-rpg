@@ -141,8 +141,9 @@ pub fn complete(host: &mut dyn ServerHost, player: PlayerRef, i: usize) -> bool 
         take(host, player, item, *count);
     }
     let r = &q.reward;
-    if r.coins > 0 {
-        give_coins(host, player, r.coins);
+    let coins = (r.coins as f64 * super::config::get().quest_reward_multiplier).round() as u32;
+    if coins > 0 {
+        give_coins(host, player, coins);
     }
     if let Some((id, n)) = &r.item {
         give(host, player, id, *n);

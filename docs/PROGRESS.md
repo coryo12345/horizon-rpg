@@ -243,6 +243,12 @@ balance, server guide), settlement walls and gates.
       Mining/Woodcutting/Excavation blocks break up to +40% faster. Compile-verified.
 - [x] `/rpg realm <place>` lists the nearest places of a kind (shrine, delve, inn, ...).
 
+- [x] **Phase 12 (part): server settings** (`rpg/config.rs`, `game/config.rs`): a per-world
+      `rpg-server.toml` (written with comments, reloaded on save, bad lines reported and
+      ignored) for XP and quest-reward multipliers, gear and tome drop rates, delve reset days,
+      travellers, and resident reach. README lists features, controls and commands;
+      DEVELOPMENT.md has a multiplayer/dedicated-server section.
+
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)
@@ -255,7 +261,7 @@ balance, server guide), settlement walls and gates.
 9. Quests ✅
 10. Economy ✅
 11. Adventure content ✅ (delves, bosses, gear, shrine trials)
-12. Polish
+12. Polish (settings, docs ✅; dedicated-server run, balance pass pending)
 
 ## Known issues / notes
 - `cargo horizon-mod` can't fetch the SDK (upstream release host down). Use `tools/build.sh`.

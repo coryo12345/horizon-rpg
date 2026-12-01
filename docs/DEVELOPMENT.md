@@ -94,6 +94,10 @@ MCP quirks seen so far:
 - `game_messages` can lag behind the screen; `game_screenshot` is the ground truth.
 - After `native-build`, quit the game and wait for `horizon-client` to exit before `play`,
   or the old build keeps running.
+- Play with `offscreen: true` so the window doesn't take over the desktop; screenshots work.
+- Test worlds in `rpg-dev`: `npc1` (starter village with residents), `delve1` (a delve at
+  -424, 32 and a shrine at -680, 232). `/rpg realm <place>` and `/rpg delve` find things.
+- Screenshots are 1280×720 at GUI scale 3: `game_click_at` takes screenshot pixels ÷ 3.
 
 API gotchas found so far:
 - `EntitiesServerHost::summon(dimension, kind, pos, nbt)`: two `&str`s, dimension first.
@@ -102,9 +106,32 @@ API gotchas found so far:
 - `DrawContext::item(key, pos, size)`: `size` is GUI pixels (16 = a slot), not a scale.
 - `PlayerRef::name` is server-only.
 - No `log` crate: `eprintln!` output doesn't reach `latest.log`. Debug through chat
-  (`player.tell`) or the HUD. Test single player, then LAN or dedicated server for
-multiplayer behaviour. Dedicated server: `horizon-launcher native-build mod --server-output DIR
---version <tag>` (see the modding book's standalone server export page).
+  (`player.tell`) or the HUD (`/rpg npcs` shows NPC targets).
+- Python edits on Windows: write files as UTF-8 (`PYTHONUTF8=1` or `encoding="utf-8"`), or
+  non-ASCII text (em dashes) is written as cp1252 and the build fails.
+- `ItemStack::shrink` consumes the stack and returns what's left; `PlayerBreakSpeedEvent.state` is
+  a raw id (read the block at `pos` instead); `GoalFlags` combine with `union`, not `|`;
+  `minecraft:chain` doesn't exist in 26.3 (an unknown id in `Registrar::item_key` crashes at start).
+
+## Multiplayer and dedicated servers
+
+Single player already runs the mod as a separate server and client: every screen (dialogue,
+shop, journal) works through the mod's payloads (`rpg:request`, `rpg:dialogue`, `rpg:shop`,
+protocol version in `rpg::net::PROTOCOL`), and all state the client draws comes from synced
+attachments (profile, mana, NPC looks). The server validates every request (distance to the
+NPC, coins, quest state), so a modified client can't cheat trades or quests.
+
+For a dedicated server:
+
+1. Export the server engine with the mod: `horizon-launcher native-build mod --server-output DIR
+   --version <tag>` (see the modding book's standalone server export page).
+2. Start it on a **new world** so the realm is planned (`level-seed` in `server.properties` picks
+   the realm).
+3. Every player installs the same build of the mod (`native-build mod --instance ...`); a client
+   with a different protocol version is refused at join with a reason.
+4. Balance settings live in the world's `serverconfig/rpg-server.toml`.
+
+Not yet run on a dedicated server here (starting one requires accepting the Minecraft EULA).
 
 ## Conventions
 
