@@ -12,7 +12,7 @@ use mod_api::{
 use std::sync::OnceLock;
 
 /// The largest message body we send or accept.
-const MAX_BYTES: usize = 64 * 1024;
+const MAX_BYTES: usize = 256 * 1024;
 
 /// One encoded core message.
 pub struct Packet(pub Vec<u8>);
@@ -32,6 +32,7 @@ impl PayloadCodec for Packet {
 static TO_SERVER: OnceLock<ToServer<Packet>> = OnceLock::new();
 static DIALOGUE: OnceLock<ToClient<Packet>> = OnceLock::new();
 static SHOP: OnceLock<ToClient<Packet>> = OnceLock::new();
+static ATLAS: OnceLock<ToClient<Packet>> = OnceLock::new();
 
 pub fn register(registrar: &mut dyn Registrar) {
     let mut payloads = registrar.payload_handlers();
@@ -43,6 +44,29 @@ pub fn register(registrar: &mut dyn Registrar) {
     let _ = DIALOGUE.set(token);
     let token = view.play_to_client_typed::<Packet>(PayloadId("rpg:shop".into()), handle_shop);
     let _ = SHOP.set(token);
+    let token = view.play_to_client_typed::<Packet>(PayloadId("rpg:atlas".into()), handle_atlas);
+    let _ = ATLAS.set(token);
+}
+
+/// The realm's map arrives on the client.
+fn handle_atlas(packet: Packet, _cx: &mut dyn IPayloadContext) -> Result<(), String> {
+    match crate::rpg::world::atlas::Atlas::from_bytes(&packet.0) {
+        Ok(a) => super::client::atlas::receive(a),
+        Err(e) => rpg_warn!("ignoring malformed map: {e}"),
+    }
+    Ok(())
+}
+
+/// Sends the realm's map to a player.
+pub fn send_atlas(host: &mut dyn ServerHost, player: PlayerRef, atlas: &crate::rpg::world::atlas::Atlas) -> bool {
+    let Some(token) = ATLAS.get() else { return false };
+    match token.send(host, player, &Packet(atlas.to_bytes())) {
+        Ok(_) => true,
+        Err(e) => {
+            rpg_warn!("could not send the map: {e:?}");
+            false
+        }
+    }
 }
 
 /// A trader's shop arrives on the client (empty: close it).

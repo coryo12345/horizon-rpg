@@ -47,6 +47,8 @@ pub struct Session {
     pub buffs: Vec<(Ability, u64)>,
     /// What worn and held gear adds (refreshed each second).
     pub gear: crate::rpg::loot::GearStats,
+    /// Whether this session's client has the realm's map.
+    pub atlas_sent: bool,
 }
 
 impl Session {
@@ -127,6 +129,7 @@ impl Sessions {
             notices: Vec::new(),
             buffs: Vec::new(),
             gear: Default::default(),
+            atlas_sent: false,
         });
     }
 

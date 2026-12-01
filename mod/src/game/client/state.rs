@@ -18,6 +18,7 @@ pub enum Page {
     Dialogue,
     Journal,
     Shop,
+    Loadout,
 }
 
 pub struct ClientState {
@@ -47,6 +48,8 @@ pub struct ClientState {
     pub open_shop_requested: bool,
     /// The journal's selected quest.
     pub journal_selected: usize,
+    /// The action picked up on the loadout page, waiting for a slot.
+    pub loadout_picked: Option<String>,
     /// What the local player carries, by item id (for quest progress on gathering).
     pub carried: Vec<(String, u32)>,
     /// The local player's position.
@@ -69,6 +72,7 @@ static STATE: Mutex<ClientState> = Mutex::new(ClientState {
     shop: None,
     open_shop_requested: false,
     journal_selected: 0,
+    loadout_picked: None,
     carried: Vec::new(),
     position: [0.0; 3],
 });

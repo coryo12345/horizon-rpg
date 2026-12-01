@@ -26,6 +26,18 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub struct Realm {
     pub plan: WorldPlan,
     pub index: PlanIndex,
+    atlas: std::sync::OnceLock<crate::rpg::world::atlas::Atlas>,
+}
+
+impl Realm {
+    pub fn new(plan: WorldPlan, index: PlanIndex) -> Self {
+        Realm { plan, index, atlas: std::sync::OnceLock::new() }
+    }
+
+    /// The realm in brief, for players' maps (built once).
+    pub fn atlas(&self) -> &crate::rpg::world::atlas::Atlas {
+        self.atlas.get_or_init(|| crate::rpg::world::atlas::Atlas::of(&self.plan))
+    }
 }
 
 /// Plans by seed. Usually one entry; single player can open several worlds in one process.
@@ -57,7 +69,7 @@ fn insert_realm(seed: i64, plan: WorldPlan) -> Arc<Realm> {
         return r.clone();
     }
     let index = PlanIndex::build(&plan);
-    let realm = Arc::new(Realm { plan, index });
+    let realm = Arc::new(Realm::new(plan, index));
     plans.push((seed, realm.clone()));
     realm
 }
@@ -136,7 +148,7 @@ fn realm(ctx: &mut dyn GenerationContext) -> Option<Arc<Realm>> {
         plan.roads.len(),
         plan.pois.len()
     );
-    let realm = Arc::new(Realm { plan, index });
+    let realm = Arc::new(Realm::new(plan, index));
     plans.push((seed, realm.clone()));
     Some(realm)
 }

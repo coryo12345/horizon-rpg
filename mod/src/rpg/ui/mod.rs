@@ -1,8 +1,9 @@
 //! Screen layout and text shaping, engine-free: the adapter measures text and draws; these
 //! functions decide where things go, so layouts are unit tested.
+pub mod atlas;
 pub mod character;
 pub mod dialogue;
-pub mod journal;
+pub mod loadout;
 pub mod shop;
 pub mod spellbook;
 

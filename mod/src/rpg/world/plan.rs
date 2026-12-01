@@ -254,6 +254,66 @@ pub struct WorldPlan {
     pub settlements: Vec<Settlement>,
     pub roads: Vec<Road>,
     pub pois: Vec<Poi>,
+    /// The land as planned: a coarse grid of heights, water and kingdom borders, for maps.
+    /// None for plans saved before it was kept.
+    pub land: Option<Land>,
+}
+
+/// A coarse picture of the planned area, one cell per terrain sample.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Land {
+    /// Block coordinate of cell (0, 0)'s centre.
+    pub origin: [i32; 2],
+    pub cell: i32,
+    pub size: usize,
+    /// Per cell: 0 for water, else the height above y=0 (clamped to 1..=255).
+    pub height: Vec<u8>,
+    /// Per cell: the owning kingdom's id + 1, or 0 for wild land.
+    pub owner: Vec<u8>,
+}
+
+impl Land {
+    /// The cell holding block position `p`, if inside.
+    pub fn cell_of(&self, p: [i32; 2]) -> Option<usize> {
+        let fx = ((p[0] - self.origin[0]) as f64 / self.cell as f64).round();
+        let fz = ((p[1] - self.origin[1]) as f64 / self.cell as f64).round();
+        if fx < 0.0 || fz < 0.0 || fx >= self.size as f64 || fz >= self.size as f64 {
+            return None;
+        }
+        Some(fz as usize * self.size + fx as usize)
+    }
+
+    /// The kingdom owning the land at `p`, if any.
+    pub fn owner_at(&self, p: [i32; 2]) -> Option<u16> {
+        let o = *self.owner.get(self.cell_of(p)?)?;
+        (o > 0).then(|| o as u16 - 1)
+    }
+
+    /// Whether `p` is water (false outside the map).
+    pub fn water_at(&self, p: [i32; 2]) -> bool {
+        self.cell_of(p).and_then(|i| self.height.get(i)).is_some_and(|h| *h == 0)
+    }
+}
+
+impl Codec for Land {
+    fn encode(&self, w: &mut Writer) {
+        put_pos(w, self.origin);
+        w.varint(self.cell as u64);
+        w.varint(self.size as u64);
+        w.bytes(&self.height);
+        w.bytes(&self.owner);
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        let origin = get_pos(r)?;
+        let cell = r.varint()? as i32;
+        let size = r.varint()? as usize;
+        let height = r.bytes()?.to_vec();
+        let owner = r.bytes()?.to_vec();
+        if height.len() != size * size || owner.len() != size * size {
+            return Err(DecodeError::Invalid("land size"));
+        }
+        Ok(Land { origin, cell, size, height, owner })
+    }
 }
 
 impl WorldPlan {
@@ -354,6 +414,10 @@ impl Codec for WorldPlan {
             p.road.map(|r| r as u32).encode(w);
             p.kingdom.map(|k| k as u32).encode(w);
         }
+        // Added later: plans saved before have nothing after the places.
+        if let Some(land) = &self.land {
+            land.encode(w);
+        }
     }
 
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -414,6 +478,7 @@ impl Codec for WorldPlan {
                 kingdom: Option::<u32>::decode(r)?.map(|v| v as u16),
             });
         }
-        Ok(WorldPlan { seed, radius, kingdoms, settlements, roads, pois })
+        let land = if r.is_empty() { None } else { Some(Land::decode(r)?) };
+        Ok(WorldPlan { seed, radius, kingdoms, settlements, roads, pois, land })
     }
 }

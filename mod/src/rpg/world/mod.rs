@@ -1,5 +1,6 @@
 //! The world plan: procedural kingdoms, settlements, roads and roadside places, planned once
 //! per world from its seed and terrain.
+pub mod atlas;
 pub mod build;
 pub mod index;
 pub mod map;

@@ -42,6 +42,38 @@ impl Action {
         }
     }
 
+    pub fn description(self) -> &'static str {
+        match self {
+            Action::Ability(a) => a.description(),
+            Action::Spell(s) => s.description(),
+        }
+    }
+
+    /// Every ability (by skill) then every spell (by school).
+    pub fn all() -> Vec<Action> {
+        Ability::ALL.iter().map(|a| Action::Ability(*a)).chain(crate::rpg::magic::Spell::ALL.iter().map(|s| Action::Spell(*s))).collect()
+    }
+
+    /// How to get it, when the player hasn't: "Swords level 50", "Find a tome".
+    pub fn requirement(self) -> String {
+        match self {
+            Action::Ability(a) => format!("Unlocks at {} level {}", a.skill().name(), a.unlock_level()),
+            Action::Spell(_) => "Learn it from a spell tome".into(),
+        }
+    }
+
+    /// Cost and cooldown, for this player: "12 mana, 4s cooldown".
+    pub fn stats(self, profile: &PlayerProfile) -> String {
+        let cd = self.cooldown_ticks(profile) as f64 / 20.0;
+        match self {
+            Action::Spell(s) => {
+                let tier = profile.spells.tier(s).unwrap_or(1);
+                format!("{:.0} mana, {cd:.0}s cooldown", s.mana_cost(tier))
+            }
+            Action::Ability(_) => format!("{cd:.0}s cooldown"),
+        }
+    }
+
     /// Whether the player may put it on the bar.
     pub fn available(self, profile: &PlayerProfile) -> bool {
         match self {

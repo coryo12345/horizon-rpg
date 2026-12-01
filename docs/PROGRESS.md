@@ -253,6 +253,25 @@ balance, server guide), settlement walls and gates.
       travellers, and resident reach. README lists features, controls and commands;
       DEVELOPMENT.md has a multiplayer/dedicated-server section.
 
+- [x] HUD fixes: the mana bar, ability bar and tracker hide whenever a screen is open (pause
+      menu, inventory, chat); bar slots show their bound key (Z X C V B, or whatever is set in
+      Controls, with S-/C-/A- for modifiers). **Verified in game.**
+- [x] **Ability bar page** (`L`, core `rpg/ui/loadout.rs`, client `loadout.rs`): every ability and
+      spell as tiles (locked ones dimmed with how to unlock them), the five slots with their
+      keys; pick a tile then a slot, pick up a filled slot to move it (swaps), right-click a slot
+      to empty it; details and cooldown/mana of the hovered one. Side tabs on every page
+      (Character, Ability Bar, Spellbook, Map & Journal). **Verified:** moved Leap from Z to V.
+- [x] **Map & Journal** (`J` or `M`; core `rpg/world/atlas.rs`, `rpg/ui/atlas.rs`; client
+      `atlas.rs`). The plan now keeps a coarse land grid (heights, water, kingdom borders; older
+      saves load without it). The server sends each player an `Atlas` (kingdoms, settlements,
+      decimated roads, named places, land; ~30 KB) on the `rpg:atlas` channel. The client
+      records explored 32-block cells (saved per realm in `horizon-mod-data/rpg/explored/`),
+      draws explored land tinted by kingdom, water, roads, settlements (capitals always),
+      places, quest markers (clamped to the edge when off the map) and you; scroll or +/- to
+      zoom (1–32 blocks per pixel), drag to pan, tooltips name what's under the cursor. Quests
+      on the left; selecting one centres the map on it. A banner names the settlement or
+      kingdom you enter ("Orialla, capital of the Principality of Oraena"). **Verified in game.**
+
 ## Phases (from DESIGN §11)
 1. Foundation ✅
 2. Skills ✅ (break speed pending)

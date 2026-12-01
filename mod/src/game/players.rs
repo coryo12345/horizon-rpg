@@ -90,6 +90,7 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
     super::gear::on_tick(host);
     super::delves::on_tick(host);
     super::trials::on_tick(host);
+    send_maps(host);
 
     let mut work = Vec::new();
     let mut mana_work = Vec::new();
@@ -221,6 +222,21 @@ pub fn skills_report(profile: &crate::rpg::profile::PlayerProfile, name: &str) -
         ]));
     }
     lines
+}
+
+/// Players who don't have the realm's map yet get it (once the realm is planned).
+fn send_maps(host: &mut dyn ServerHost) {
+    let waiting: Vec<u128> = session::lock().players.iter().filter(|(_, s)| !s.atlas_sent).map(|(u, _)| *u).collect();
+    for uuid in waiting {
+        let Some(player) = host.player(uuid) else { continue };
+        let Some(realm) = player.level(host).and_then(|l| l.seed(host)).and_then(super::worldgen::realm_for) else { continue };
+        let atlas = realm.atlas();
+        if super::net::send_atlas(host, player, &atlas)
+            && let Some(s) = session::lock().players.get_mut(&uuid)
+        {
+            s.atlas_sent = true;
+        }
+    }
 }
 
 /// Every half second: refresh each player's maximum mana and regenerate.

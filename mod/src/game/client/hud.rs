@@ -10,7 +10,8 @@ use mod_api::{ClientHost, GuiRenderPostEvent};
 const SLOT: f32 = 20.0;
 
 pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
-    if event.gui_hidden || host.mod_screen().is_some() {
+    // Only over the world: not under the pause menu, the inventory, chat or our own screens.
+    if event.gui_hidden || !host.playing() {
         return;
     }
     let (profile, now, mana) = {
@@ -20,6 +21,7 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
     let Some(profile) = profile else { return };
     let draw = &mut *event.batch;
     super::journal::tracker(draw);
+    super::atlas::banner(draw, now);
     let [w, h] = draw.size();
     if let Some(mana) = mana {
         mana_bar(draw, w, h, mana);
@@ -49,7 +51,8 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
                 draw::text_centered(draw, &secs.to_string(), r.x + r.w / 2.0 + 2.0, r.y + 11.0, TEXT);
             }
         }
-        draw.text(&(slot + 1).to_string(), [r.x + 2.0, r.y + 1.0], 0xFFB8AE90, true);
+        let label = super::keys::slot_label(host, slot);
+        draw.text(&label, [r.x + 2.0, r.y + 1.0], 0xFFB8AE90, true);
     }
 }
 
