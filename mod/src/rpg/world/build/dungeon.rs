@@ -261,6 +261,20 @@ pub fn build(seed: u64, surface: i32, title: &str) -> Build {
 
 const AIR: &str = "minecraft:air";
 
+/// A delve's chests, relative to its entrance in x and z, at their absolute height: the block
+/// to place and the loot table to fill it from. Used to restock the delve when it resets.
+pub fn chests(seed: u64) -> Vec<([i32; 3], &'static str, &'static str)> {
+    // Built with its surface at the floor, so relative heights are absolute heights minus FLOOR_Y.
+    let b = build(seed, FLOOR_Y, "");
+    b.chests
+        .iter()
+        .map(|c| {
+            let block = b.blocks.iter().rev().find(|(p, _)| *p == c.pos).map_or("minecraft:chest", |(_, s)| *s);
+            ([c.pos[0], c.pos[1] + FLOOR_Y, c.pos[2]], block, c.loot_table)
+        })
+        .collect()
+}
+
 fn decorate(b: &mut Build, theme: Theme, r: Room, y0: i32, rng: &mut Rng) {
     let [cx, cz] = r.center;
     let h = r.half;
@@ -369,5 +383,13 @@ mod tests {
         }
         assert!(!b.chests.is_empty() && !b.spawns.is_empty());
         assert!(name(7).starts_with("the "));
+        // The chest list matches where the build puts them, at absolute heights.
+        let listed = chests(7);
+        assert_eq!(listed.len(), b.chests.len());
+        assert!(listed.iter().all(|(p, block, _)| p[1] == FLOOR_Y && block.starts_with("minecraft:chest")));
+        let b2 = build(7, 90, "x");
+        for (p, _, table) in &listed {
+            assert!(b2.chests.iter().any(|c| c.pos == [p[0], p[1] - 90, p[2]] && c.loot_table == *table));
+        }
     }
 }

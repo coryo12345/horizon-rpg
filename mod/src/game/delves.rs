@@ -111,6 +111,7 @@ pub fn on_tick(host: &mut dyn ServerHost) {
                 cleared.0.remove(&poi.id);
                 save_cleared(host, cleared.clone());
                 repopulate(host, &realm.plan, poi);
+                restock(host, level, &realm.plan, poi, day);
             }
             if fell.is_some() && !rested {
                 continue;
@@ -235,6 +236,29 @@ fn repopulate(host: &mut dyn ServerHost, plan: &crate::rpg::world::WorldPlan, po
             let kind = *rng.pick(l.theme.mobs()).unwrap_or(&"minecraft:zombie");
             let pos = [(poi.pos[0] + r.center[0]) as f64 + 0.5, dungeon::FLOOR_Y as f64, (poi.pos[1] + r.center[1]) as f64 + 0.5];
             host.summon(OVERWORLD, kind, pos, [("PersistenceRequired".into(), Tag::Byte(1))].into());
+        }
+    }
+}
+
+/// Fills a delve's chests again: each gets a fresh loot table (rolled when next opened), and a
+/// chest someone broke is put back.
+fn restock(host: &mut dyn ServerHost, level: LevelRef, plan: &crate::rpg::world::WorldPlan, poi: &crate::rpg::world::plan::Poi, day: u32) {
+    let seed = Boss::seed(plan, poi.id);
+    for (i, (rel, block, table)) in dungeon::chests(seed).into_iter().enumerate() {
+        let pos = [poi.pos[0] + rel[0], rel[1], poi.pos[1] + rel[2]];
+        if !level.is_loaded(host, pos) {
+            continue;
+        }
+        if host.block_entity(level, pos).is_none()
+            && let Some(state) = host.block_state_id(block)
+        {
+            let _ = level.set_block(host, pos, state, mod_api::BlockUpdateFlags::CLIENTS | mod_api::BlockUpdateFlags::NEIGHBORS);
+        }
+        let Some(chest) = host.block_entity(level, pos) else { continue };
+        let loot_seed = (seed ^ ((day as u64) << 20) ^ i as u64) as i64;
+        let data: Compound = [("LootTable".into(), Tag::String(table.into())), ("LootTableSeed".into(), Tag::Long(loot_seed))].into();
+        if let Err(e) = chest.merge_data(host, data) {
+            rpg_warn!("could not restock a delve chest: {e:?}");
         }
     }
 }
