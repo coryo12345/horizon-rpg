@@ -13,7 +13,7 @@ use mod_api::{
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
     RegistrationContext, PlayerBrewedPotionEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
-    RunModCommandEvent, PlayerBreakSpeedEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
+    RunModCommandEvent, PlayerBreakSpeedEvent, RegisterEntityRenderersEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
 };
 
 #[derive(Default)]
@@ -158,6 +158,10 @@ impl Hooks for Mod {
         game::gear::on_living_drops(host, event);
         game::delves::on_living_drops(host, event);
         game::magic::on_living_drops(host, event)
+    }
+
+    fn register_entity_renderers(&self, _context: &RegistrationContext, event: &mut RegisterEntityRenderersEvent<'_>) {
+        game::client::npc_render::register(event);
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {

@@ -210,6 +210,44 @@ def rod(length, tip, tip_glow, orb):
     return img
 
 
+def noise_tex(base, spread, seed, pattern=None):
+    """A 16x16 grey texture with per-pixel noise (tinted in game)."""
+    import random
+    r = random.Random(seed)
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 255))
+    px = img.load()
+    for y in range(16):
+        for x in range(16):
+            v = base + r.randint(-spread, spread)
+            if pattern:
+                v += pattern(x, y)
+            v = max(0, min(255, v))
+            px[x, y] = (v, v, v, 255)
+    return img
+
+
+def face(variant):
+    """An 8x8 face in the top-left of a 16x16 near-white texture (tinted by skin tone)."""
+    img = noise_tex(236, 6, 100 + variant)
+    px = img.load()
+    pupils = [(40, 30, 24), (30, 50, 90), (40, 70, 40), (20, 20, 20)][variant]
+    brow = (90, 80, 70)
+    # Eyes on row 4 (of 8), mouth on row 6.
+    for x in (1, 2, 5, 6):
+        px[x, 4] = (250, 250, 250, 255)
+    for x in ((2, 5), (1, 6), (2, 5), (2, 5))[variant]:
+        px[x, 4] = (*pupils, 255)
+    if variant in (1, 3):
+        for x in (1, 2, 5, 6):
+            px[x, 3] = (*brow, 255)
+    mouth = (170, 110, 100)
+    for x in ((3, 4), (3, 4), (2, 3, 4, 5), (3, 4))[variant]:
+        px[x, 6] = (*mouth, 255)
+    px[3, 5] = (215, 200, 190, 255)
+    px[4, 5] = (215, 200, 190, 255)
+    return img
+
+
 def main():
     out = ASSETS / "textures" / "item"
     out.mkdir(parents=True, exist_ok=True)
@@ -224,7 +262,24 @@ def main():
     item_files("wand")
     rod(11, (0x4A, 0xA8, 0xF0), (0xE0, 0xF8, 0xFF), True).save(out / "staff.png")
     item_files("staff")
-    print(f"wrote {len(SCHOOLS)} tomes, {len(COINS)} coins, a wand and a staff to {out}")
+    ent = ASSETS / "textures" / "entity"
+    ent.mkdir(parents=True, exist_ok=True)
+    noise_tex(238, 5, 1).save(ent / "npc_skin.png")
+    noise_tex(200, 18, 2, lambda x, y: 12 if (x + y * 3) % 7 == 0 else 0).save(ent / "npc_cloth.png")
+    noise_tex(190, 30, 3, lambda x, y: -25 if x % 3 == 0 else 10).save(ent / "npc_hair.png")
+    noise_tex(205, 10, 4, lambda x, y: (-60 if y % 6 == 5 else 0) + (35 if (x % 5 == 1 and y % 6 == 1) else 0)).save(ent / "npc_metal.png")
+    leather = noise_tex(0, 0, 5)
+    lp = leather.load()
+    import random
+    rr = random.Random(5)
+    for y in range(16):
+        for x in range(16):
+            v = rr.randint(-8, 8)
+            lp[x, y] = (88 + v, 58 + v, 36 + v, 255)
+    leather.save(ent / "npc_leather.png")
+    for v in range(4):
+        face(v).save(ent / f"npc_face_{v}.png")
+    print(f"wrote {len(SCHOOLS)} tomes, {len(COINS)} coins, a wand, a staff and NPC skin parts to {out.parent}")
 
 
 if __name__ == "__main__":

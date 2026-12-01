@@ -86,16 +86,23 @@ pub static REALM: AttachmentType<StoredPlan> = AttachmentType {
     sync: false,
 };
 
-/// Who an `rpg:npc` entity is.
+/// Who an `rpg:npc` entity is, and how it looks (synced, so clients can draw it).
 #[derive(Clone, Copy, Debug, Default)]
-pub struct StoredNpc(pub Option<NpcId>);
+pub struct StoredNpc {
+    pub id: Option<NpcId>,
+    pub look: Option<crate::rpg::npc::look::Look>,
+}
 
 impl Codec for StoredNpc {
     fn encode(&self, w: &mut Writer) {
-        self.0.encode(w);
+        self.id.encode(w);
+        self.look.encode(w);
     }
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
-        Ok(StoredNpc(Option::<NpcId>::decode(r)?))
+        let id = Option::<NpcId>::decode(r)?;
+        // Saves from before looks have nothing after the id.
+        let look = if r.is_empty() { None } else { Option::decode(r)? };
+        Ok(StoredNpc { id, look })
     }
 }
 
@@ -105,7 +112,7 @@ pub static NPC: AttachmentType<StoredNpc> = AttachmentType {
     default: StoredNpc::default,
     codec: Some(AttachmentCodec { encode: encode::<StoredNpc>, decode: decode::<StoredNpc> }),
     copy_on_death: false,
-    sync: false,
+    sync: true,
 };
 
 /// The residents that have been spawned (alive somewhere, loaded or not), so each exists once.

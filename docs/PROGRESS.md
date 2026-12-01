@@ -158,8 +158,14 @@ Phase 12 polish.
 - [x] NPCs stop and face you while you talk (a `Listen` goal holds them while the
       conversation lasts; it lapses after 30 s of silence or 8 blocks of distance; closing the
       screen says farewell). **Verified in game.**
-- [ ] NPC polish: procedurally composed skins (player-model renderer), travellers on roads
-      (merchants, patrols, pilgrims), guards at gates.
+- [x] NPC looks: core `rpg/npc/look.rs` (skin tone shared by a household, face, hair style and
+      colour, outfit by profession: tunic, apron, robe, armour, with colours). The look rides in
+      the synced `NPC` entity attachment (old saves get one when identified). Client
+      `game/client/npc_render.rs` registers an entity renderer for `rpg:npc`: a humanoid of boxes
+      (legs and arms swing with the walk cycle, head turns and tips, topples on death) textured
+      with generated grey 16×16 sprites (`textures/entity/npc_*`) tinted per resident.
+      **Verified in game:** distinct residents (blacksmith in apron, farmers in tunics).
+- [ ] Travellers on roads (merchants, patrols, pilgrims), guards at gates.
 - [x] **Phase 9 quests.** Core `rpg/quest`: `Quest` = giver + `Objective` (Gather, Hunt — optionally
       near a place, Clear a bandit camp, Deliver a letter to a resident of another settlement,
       Explore a POI, Practice a skill) + `Reward` (coins priced from the objective's worth ×

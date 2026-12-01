@@ -321,6 +321,12 @@ pub fn on_level_tick(host: &mut dyn ServerHost, level: LevelRef) {
     }
 }
 
+/// The realm of the overworld the players are in.
+fn current_realm(host: &dyn ServerHost) -> Option<Arc<Realm>> {
+    let p = host.players().server_players().into_iter().next()?;
+    realm_for(p.level(host)?.seed(host)?)
+}
+
 fn ensure_population(host: &mut dyn ServerHost, seed: i64) {
     if with(|w| w.population.as_ref().is_some_and(|(s, _)| *s == seed)) {
         return;
@@ -346,8 +352,17 @@ fn identify_joined(host: &mut dyn ServerHost) {
     let joined = with(|w| std::mem::take(&mut w.joined));
     for entity in joined {
         match NPC.get_existing(host, Holder::Entity(entity)) {
-            Ok(Some(StoredNpc(Some(id)))) => {
+            Ok(Some(StoredNpc { id: Some(id), look })) => {
                 let_through_doors(host, entity);
+                if look.is_none() {
+                    // Moved in before residents had looks: give them one now.
+                    if let Some(realm) = host.entity(entity).and_then(|_| current_realm(host))
+                        && let Some(layout) = realm.index.layout(id.settlement)
+                        && let Some(n) = core::npc(&realm.plan, layout, id)
+                    {
+                        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&n)) });
+                    }
+                }
                 with(|w| {
                     w.brains.entry(entity).or_insert(Brain { id, target: None, listener: None });
                 })
@@ -464,7 +479,7 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
         let pos = [front[0] as f64 + 0.5, y as f64, front[1] as f64 + 0.5];
         let nbt: Compound = [("PersistenceRequired".into(), Tag::Byte(1))].into();
         let Some(entity) = host.summon(OVERWORLD, KIND, pos, nbt) else { continue };
-        if let Err(e) = NPC.set(host, Holder::Entity(entity), StoredNpc(Some(id))) {
+        if let Err(e) = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&npc)) }) {
             rpg_warn!("could not tag an npc: {e:?}");
         }
         if let Some(e) = host.entity(entity) {

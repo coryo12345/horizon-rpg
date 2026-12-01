@@ -1,6 +1,7 @@
 //! NPCs: who lives where, and who they are. Everything about a resident regenerates from the
 //! plan and their [`NpcId`] (settlement, plot, slot), so an NPC entity saves only its id.
 pub mod dialogue;
+pub mod look;
 pub mod schedule;
 
 use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
