@@ -4,6 +4,7 @@ pub mod log;
 pub mod attachments;
 pub mod commands;
 pub mod players;
+pub mod registry;
 pub mod session;
 pub mod skills;
 pub mod text;

@@ -8,8 +8,9 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
-    BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, Flow, Hooks, LevelHost, LevelRandomHost,
-    LivingDamagePostEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
+    BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
+    LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
+    RegistrationContext, PlayerBrewedPotionEvent, PlayerLoggedInEvent, PlayerLoggedOutEvent, RegisterCommandsEvent,
     RunModCommandEvent, ServerHost, ServerStoppedEvent, ServerTickEvent, ServerTickPhase,
 };
 
@@ -18,6 +19,10 @@ struct Mod;
 
 #[mod_api::horizon_mod]
 impl Hooks for Mod {
+    fn register(&self, registrar: &mut dyn Registrar, _context: &RegistrationContext) {
+        game::registry::register(registrar);
+    }
+
     fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
         game::players::on_login(host, event);
     }
@@ -48,8 +53,36 @@ impl Hooks for Mod {
         game::skills::on_entity_place(host, event)
     }
 
+    fn living_incoming_damage(
+        &self,
+        _host: &mut dyn LevelRandomHost,
+        event: &mut LivingIncomingDamageEvent<'_>,
+    ) -> Flow {
+        game::skills::on_incoming_damage(event)
+    }
+
+    fn living_fall(&self, _context: &dyn LoopContext, event: &mut LivingFallEvent<'_>) -> Flow {
+        game::skills::on_fall(event)
+    }
+
     fn living_damage_post(&self, _host: &mut dyn LevelRandomHost, event: &mut LivingDamagePostEvent<'_>) {
         game::skills::on_damage_post(event);
+    }
+
+    fn item_fished(&self, host: &mut dyn ServerHost, event: &mut ItemFishedEvent<'_>) -> Flow {
+        game::skills::on_item_fished(host, event)
+    }
+
+    fn furnace_extract(&self, host: &mut dyn ServerHost, event: &mut FurnaceExtractEvent<'_>) {
+        game::skills::on_furnace_extract(host, event);
+    }
+
+    fn player_brewed_potion(&self, host: &mut dyn ServerHost, event: &mut PlayerBrewedPotionEvent<'_>) {
+        game::skills::on_brewed_potion(host, event);
+    }
+
+    fn entity_tame(&self, host: &mut dyn ServerHost, event: &mut EntityTameEvent<'_>) {
+        game::skills::on_entity_tame(host, event);
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {

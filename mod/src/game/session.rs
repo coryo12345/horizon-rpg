@@ -8,7 +8,7 @@
 //! Rule: never call into the host while holding [`SESSIONS`]'s lock (a host call can fire one of
 //! our hooks, which would lock again). Lock, compute, unlock, then act.
 use crate::rpg::profile::PlayerProfile;
-use crate::rpg::skills::{LevelUp, Skill};
+use crate::rpg::skills::{LevelUp, MAX_LEVEL, Skill};
 use crate::rpg::util::rng::Rng;
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
@@ -18,6 +18,8 @@ use std::sync::{Mutex, MutexGuard};
 pub enum Notice {
     Xp { skill: Skill, amount: u64 },
     LevelUp(LevelUp),
+    /// A short combat callout for the action bar ("Critical hit!").
+    Callout(&'static str),
 }
 
 #[derive(Debug)]
@@ -27,6 +29,8 @@ pub struct Session {
     pub entity: u32,
     /// The profile changed since it was last written to the attachment.
     pub dirty: bool,
+    /// Whether the player was sneaking at the last tick (for graceful rolls).
+    pub sneaking: bool,
     pub notices: Vec<Notice>,
 }
 
@@ -68,7 +72,7 @@ impl Sessions {
 
     pub fn join(&mut self, uuid: u128, entity: u32, profile: PlayerProfile) {
         self.by_entity.insert(entity, uuid);
-        self.players.insert(uuid, Session { profile, entity, dirty: false, notices: Vec::new() });
+        self.players.insert(uuid, Session { profile, entity, dirty: false, sneaking: false, notices: Vec::new() });
     }
 
     pub fn leave(&mut self, uuid: u128) -> Option<Session> {
@@ -96,10 +100,17 @@ impl Sessions {
         self.players.get(&uuid).map_or(0, |s| s.profile.skills.level(skill))
     }
 
+    /// Queues a notice for a player.
+    pub fn notify(&mut self, uuid: u128, notice: Notice) {
+        if let Some(s) = self.players.get_mut(&uuid) {
+            s.notices.push(notice);
+        }
+    }
+
     /// Adds skill XP and queues the notices it causes.
     pub fn grant_xp(&mut self, uuid: u128, skill: Skill, amount: u64) {
         let Some(s) = self.players.get_mut(&uuid) else { return };
-        if amount == 0 {
+        if amount == 0 || s.profile.skills.level(skill) >= MAX_LEVEL {
             return;
         }
         let level_up = s.profile.skills.add_xp(skill, amount);

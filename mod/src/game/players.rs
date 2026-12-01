@@ -60,7 +60,12 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
         let uuid = player.uuid();
         let known = session::lock().players.contains_key(&uuid);
         if known {
-            session::lock().track_entity(uuid, player.entity().id());
+            let sneaking = player.entity().is_crouching(host).unwrap_or(false);
+            let mut sessions = session::lock();
+            sessions.track_entity(uuid, player.entity().id());
+            if let Some(s) = sessions.players.get_mut(&uuid) {
+                s.sneaking = sneaking;
+            }
         } else {
             load(host, uuid);
         }
@@ -101,7 +106,14 @@ fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profi
             *gained.entry(*skill).or_default() += amount;
         }
     }
-    if profile.settings.xp_popups
+    // A combat callout takes the action bar over XP for this tick.
+    let callout = notices.iter().rev().find_map(|n| match n {
+        Notice::Callout(text) => Some(*text),
+        _ => None,
+    });
+    if let Some(callout) = callout {
+        let _ = player.action_bar(host, text::bold(callout, GOLD));
+    } else if profile.settings.xp_popups
         && let Some((skill, amount)) = gained.iter().max_by_key(|(_, a)| **a)
     {
         let p = profile.skills.get(*skill);

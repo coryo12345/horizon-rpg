@@ -3,13 +3,74 @@
 //! Hooks with a full `ServerHost` judge and award directly. Hooks with restricted hosts
 //! (drops, damage) work from the session cache and queue what needs the host for the tick.
 use super::attachments::{PLACED, chunk_of};
-use super::session::{self, CombatEvent, PendingBreak};
-use crate::rpg::skills::{Category, Skill, perks, sources};
+use super::registry;
+use super::session::{self, CombatEvent, Notice, PendingBreak};
+use crate::rpg::skills::{Category, Skill, combat, perks, sources};
 use crate::rpg::util::blockstate::ParsedState;
 use mod_api::{
-    BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, Flow, GameMode, Hand, Holder, LivingDamagePostEvent, PlayerRef,
-    ServerHost,
+    BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, Flow, GameMode, Hand, Holder, LivingDamagePostEvent,
+    LivingFallEvent, LivingIncomingDamageEvent, PlayerRef, ServerHost,
 };
+
+/// A hit is about to land: apply the attacker's weapon passives, then the defender's.
+pub fn on_incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
+    let mut sessions = session::lock();
+    let damage_type = event.source.damage_type;
+
+    if let Some(attacker) = sessions.player_for_entity(event.source.causing)
+        && event.source.causing != event.entity
+    {
+        let skill = match damage_type {
+            "minecraft:arrow" => Some(Skill::Archery),
+            "minecraft:player_attack" => match event.weapon {
+                None => Some(Skill::Unarmed),
+                Some(stack) => registry::weapon_skill(stack.item()),
+            },
+            _ => None,
+        };
+        if let Some(skill) = skill {
+            let level = sessions.level(attacker, skill);
+            let roll = sessions.rng.f64();
+            let out = combat::outgoing(skill, level, event.container.new_damage(), roll);
+            event.container.set_new_damage(out.damage);
+            if out.critical {
+                sessions.notify(attacker, Notice::Callout("Critical hit!"));
+            }
+        }
+    }
+
+    if let Some(victim) = sessions.player_for_entity(event.entity)
+        && combat::is_attack(damage_type)
+    {
+        let defense = sessions.level(victim, Skill::Defense);
+        let acrobatics = sessions.level(victim, Skill::Acrobatics);
+        let roll = sessions.rng.f64();
+        let hit = combat::incoming(defense, acrobatics, event.container.new_damage(), roll);
+        event.container.set_new_damage(hit.damage);
+        if hit.dodged {
+            sessions.notify(victim, Notice::Callout("Dodged!"));
+        }
+    }
+    Flow::Continue
+}
+
+/// A player is about to take fall damage: an Acrobatics roll may halve it.
+pub fn on_fall(event: &mut LivingFallEvent<'_>) -> Flow {
+    if event.kind != "minecraft:player" {
+        return Flow::Continue;
+    }
+    let mut sessions = session::lock();
+    let Some(player) = sessions.player_for_entity(event.entity as i32) else { return Flow::Continue };
+    let level = sessions.level(player, Skill::Acrobatics);
+    let sneaking = sessions.players.get(&player).is_some_and(|s| s.sneaking);
+    let roll = sessions.rng.f64();
+    if let Some(multiplier) = combat::fall(level, sneaking, event.multiplier, roll) {
+        event.multiplier = multiplier;
+        let callout = if sneaking { "Graceful roll!" } else { "Rolled!" };
+        sessions.notify(player, Notice::Callout(callout));
+    }
+    Flow::Continue
+}
 
 /// Whether a player's game mode earns skill XP.
 fn earns_xp(host: &dyn ServerHost, player: PlayerRef) -> bool {
@@ -165,4 +226,36 @@ fn held_item(host: &mut dyn ServerHost, uuid: u128) -> Option<String> {
 /// Skills a player can level by gathering, for help text.
 pub fn gathering_skills() -> impl Iterator<Item = Skill> {
     Skill::ALL.into_iter().filter(|s| s.category() == Category::Gathering)
+}
+
+/// Grants XP to an online player in a game mode that earns it.
+fn grant_if_earning(host: &mut dyn ServerHost, uuid: u128, skill: Skill, xp: u64) {
+    if can_earn(host, uuid) {
+        session::lock().grant_xp(uuid, skill, xp);
+    }
+}
+
+/// A catch on the line: Fishing XP for each item caught.
+pub fn on_item_fished(host: &mut dyn ServerHost, event: &mut mod_api::ItemFishedEvent<'_>) -> Flow {
+    let xp: u64 = event.drops.iter().map(|stack| sources::fishing_xp(&stack.item().id(host))).sum();
+    grant_if_earning(host, event.player, Skill::Fishing, xp);
+    Flow::Continue
+}
+
+/// Taking smelted items out of a furnace: Smithing XP.
+pub fn on_furnace_extract(host: &mut dyn ServerHost, event: &mut mod_api::FurnaceExtractEvent<'_>) {
+    let xp = sources::smelting_xp(event.item, event.count);
+    grant_if_earning(host, event.player, Skill::Smithing, xp);
+}
+
+/// Taking a brewed potion out of a stand: Alchemy XP.
+pub fn on_brewed_potion(host: &mut dyn ServerHost, event: &mut mod_api::PlayerBrewedPotionEvent<'_>) {
+    grant_if_earning(host, event.player, Skill::Alchemy, sources::BREW_XP);
+}
+
+/// An animal was tamed: Taming XP for its new owner.
+pub fn on_entity_tame(host: &mut dyn ServerHost, event: &mut mod_api::EntityTameEvent<'_>) {
+    if let Some(owner) = event.owner {
+        grant_if_earning(host, owner, Skill::Taming, sources::taming_xp(event.kind));
+    }
 }

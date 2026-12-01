@@ -1,5 +1,6 @@
 //! mcMMO-style skills: doing things earns XP in the matching skill; levels grant passives,
 //! ranks and active abilities.
+pub mod combat;
 pub mod curve;
 pub mod perks;
 pub mod placed;

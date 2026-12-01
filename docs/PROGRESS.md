@@ -5,8 +5,8 @@ build and test is `docs/DEVELOPMENT.md`.
 
 ## Where we are
 
-**Phase 2: Skills.** Core skill system and server-side XP are done and verified in game.
-Next: client-side passives (break speed), combat passives, then the UI phase.
+**Phase 2: Skills** is done, apart from the client-side break-speed passive. Next: Phase 3,
+client UI.
 
 ### Done
 - [x] Researched the mod API (pinned build f1bb66f, Nightly 2026-11-22). `tools/api.py`
@@ -28,13 +28,18 @@ Next: client-side passives (break speed), combat passives, then the UI phase.
       sword XP, defense XP, `/rpg skills`, persistence across restart, survives death,
       placed ore gives no XP.
 
-### Next up
+- [x] Combat passives (`rpg/skills/combat.rs`, `living_incoming_damage`): weapon damage
+      bonus, sword crits, axe pierce, unarmed bonus, defense reduction, dodge; Acrobatics
+      roll in `living_fall`. Weapon items resolved to `ItemKey`s at `register`.
+      **Verified:** Swords 100 iron sword dealt 7.5 (6 × 1.25); "Rolled!" on a fall.
+- [x] XP for fishing (`item_fished`), smelting (`furnace_extract`), brewing
+      (`player_brewed_potion`), taming (`entity_tame`). Compile-verified only, not yet
+      play-tested.
+
+### Next up (Phase 3: client UI)
 - [ ] Break-speed passive (`player_break_speed`, both sides: client reads the synced profile).
-- [ ] Combat passives in `living_incoming_damage` (sword crit, axe pierce, unarmed bonus,
-      defense reduction, dodge) and Acrobatics roll in `living_fall`.
-- [ ] XP for fishing, smelting, brewing, taming (hooks: `item_fished`, `item_smelted`,
-      `player_brewed_potion`, `animal_tame`).
-- [ ] Then Phase 3: client UI (character screen, keybinds, payloads).
+- [ ] Client reads its own synced `PROFILE`; key mappings; mod screens (character sheet).
+- [ ] Typed payloads for client requests.
 
 ## Phases (from DESIGN §11)
 1. Foundation ✅
