@@ -8,7 +8,9 @@
 ## Docs to reference:
 Fetch these only as needed
 
-* https://github.com/horizon-rust/horizon
+github mirror (main repo is unavailable temporarily)
+* https://github.com/rdbtCVS/horizon
+
 * https://playhorizon.dev/docs/make-a-mod
 * https://playhorizon.dev/docs/mod-manifest
 * https://playhorizon.dev/docs/mod-code
