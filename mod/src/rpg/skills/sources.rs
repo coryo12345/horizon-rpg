@@ -142,9 +142,9 @@ pub fn weapon_skill(item: Option<&str>) -> Option<Skill> {
         return Some(Skill::Unarmed);
     };
     let path = item.split_once(':').map_or(item, |(_, p)| p);
-    if path.ends_with("_sword") || path.ends_with("longsword") || path.ends_with("dagger") {
+    if path.ends_with("_sword") || path.ends_with("longsword") || matches!(path, "dagger" | "scimitar" | "glaive" | "greatsword") {
         Some(Skill::Swords)
-    } else if path.ends_with("_axe") || path.ends_with("warhammer") {
+    } else if path.ends_with("_axe") || matches!(path, "battleaxe" | "warhammer") {
         Some(Skill::Axes)
     } else if path == "bow" || path == "crossbow" {
         Some(Skill::Archery)
@@ -313,6 +313,8 @@ mod tests {
         assert_eq!(weapon_skill(Some("minecraft:iron_axe")), Some(Skill::Axes));
         assert_eq!(weapon_skill(Some("minecraft:bow")), Some(Skill::Archery));
         assert_eq!(weapon_skill(Some("rpg:iron_longsword")), Some(Skill::Swords));
+        assert_eq!(weapon_skill(Some("rpg:glaive")), Some(Skill::Swords));
+        assert_eq!(weapon_skill(Some("rpg:warhammer")), Some(Skill::Axes));
         assert_eq!(weapon_skill(Some("minecraft:stick")), None);
     }
 

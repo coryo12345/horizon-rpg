@@ -21,7 +21,7 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::new("rpg realm [place:word]"),
         Command::new("rpg npcs"),
         Command::new("rpg delve"),
-        Command::op("rpg gear [rarity:word] [level:integer]", ADMIN),
+        Command::op("rpg gear [rarity:word] [level:integer] [base:word]", ADMIN),
         Command::op("rpg resetcooldowns [target:player]", ADMIN),
         Command::op("rpg tome <spell:word> [tier:integer]", ADMIN),
         Command::op("rpg mana [target:player]", ADMIN),
@@ -241,7 +241,18 @@ fn gear(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<Playe
         Some(CommandArgumentValue::Integer(l)) => (*l).clamp(1, 60) as u32,
         _ => 10,
     };
-    match super::gear::give_random(host, player, rarity, level) {
+    // A base by id, or by the mod's own short name ("glaive", "warden_helmet").
+    let base = match cmd.argument("base") {
+        Some(CommandArgumentValue::String(b)) => {
+            let id = if b.contains(':') { b.to_string() } else { format!("rpg:{b}") };
+            match crate::rpg::loot::base(&id) {
+                Some(x) => Some(x),
+                None => return vec![text::colored(format!("No gear base {id}."), RED)],
+            }
+        }
+        _ => None,
+    };
+    match super::gear::give_random(host, player, rarity, level, base) {
         Some(name) => vec![text::colored(format!("Gave {name}."), GREY)],
         None => vec![text::colored("Could not make the gear.", RED)],
     }

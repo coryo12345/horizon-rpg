@@ -11,6 +11,7 @@ pub fn vanilla_weapon_ids() -> Vec<String> {
         ids.push(format!("minecraft:{m}_axe"));
     }
     ids.extend(["minecraft:bow".into(), "minecraft:crossbow".into()]);
+    ids.extend(["dagger", "scimitar", "glaive", "greatsword", "battleaxe", "warhammer"].map(|w| format!("rpg:{w}")));
     ids
 }
 

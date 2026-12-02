@@ -3,6 +3,7 @@
 //! dropping it from monsters.
 use super::quests;
 use super::session;
+use crate::rpg::loot::sets::{self, ArmourSet};
 use crate::rpg::loot::{self, Gear, GearStats, Rarity};
 use mod_api::{Compound, ItemDrop, LivingDropsEvent, PlayerRef, ServerHost, Tag, Text, item::item_stack::ItemStack};
 
@@ -47,7 +48,21 @@ pub fn write(host: &dyn ServerHost, stack: &mut ItemStack, gear: &Gear) -> Optio
     if !modifiers.is_empty() {
         patch.insert("minecraft:attribute_modifiers".into(), Tag::List(modifiers));
     }
-    if gear.rarity >= Rarity::Epic {
+    // The mod's armour wears its set's look: a dye and a trim over its base armour.
+    if let Some(set) = ArmourSet::of(gear.base) {
+        let look = set.look();
+        if let Some(rgb) = look.dye {
+            patch.insert("minecraft:dyed_color".into(), Tag::Int(rgb as i32));
+        }
+        let trim: Compound = [
+            ("material".into(), Tag::String(look.trim_material.into())),
+            ("pattern".into(), Tag::String(look.trim_pattern.into())),
+        ]
+        .into();
+        patch.insert("minecraft:trim".into(), Tag::Compound(trim));
+    }
+    // The glint washes out a 3D weapon's own colours, so the mod's weapons go without.
+    if gear.rarity >= Rarity::Epic && loot::arts::Art::of(gear.base).is_none() {
         patch.insert("minecraft:enchantment_glint_override".into(), Tag::Byte(1));
     }
     stack.apply_components(&patch).ok()?;
@@ -214,9 +229,67 @@ pub fn imbued_hit(host: &mut dyn ServerHost, hit: session::ImbuedHit) {
     }
 }
 
+/// One of the mod's weapons struck: its art acts (queued from the damage hook).
+pub fn art_hit(host: &mut dyn ServerHost, hit: session::ArtHit) {
+    use crate::rpg::loot::arts::{self, Hit};
+    let (Some(fx), Some(px)) = (super::registry::effects(), super::registry::particles()) else { return };
+    let (Some(target), Some(p)) = (host.entity(hit.target), host.player(hit.player)) else { return };
+    let (Some(at), Some(me)) = (target.position(host), p.entity().position(host)) else { return };
+    let yaw = target.rotation(host).map_or(0.0, |r| r[0]);
+    let living = host.living(target);
+    let health_frac = living.and_then(|l| Some(l.health(host)? / l.max_health(host)?.max(1.0))).unwrap_or(1.0);
+    let effect = arts::on_hit(hit.art, Hit { damage: hit.damage, behind: arts::is_behind(me, at, yaw), streak: hit.streak, health_frac });
+    let Some(level) = target.level(host) else { return };
+    let chest = [at[0], at[1] + 1.0, at[2]];
+    let attacker = Some(p.entity());
+    if effect.extra > 0.0 {
+        target.set_invulnerable_time(host, 0);
+        target.hurt(host, "minecraft:player_attack", effect.extra, attacker, attacker);
+        level.send_particles(host, &mod_api::ParticleOptions::simple(px.crit), None, chest, [0.3, 0.4, 0.3], 0.3, 14);
+        level.play_sound(host, "minecraft:entity.player.attack.crit", at, mod_api::SoundSource::Players, 0.8, 1.2);
+    }
+    if effect.slow_ticks > 0
+        && let Some(l) = living
+    {
+        l.add_effect(host, &mod_api::ActiveEffect::new(fx.slowness, effect.slow_ticks, 1, false, true, true));
+    }
+    if effect.knock_up > 0.0 {
+        let v = target.velocity(host).unwrap_or([0.0; 3]);
+        let _ = target.set_velocity(host, [v[0], effect.knock_up, v[2]]);
+        level.send_particles(host, &mod_api::ParticleOptions::simple(px.cloud), None, at, [0.8, 0.1, 0.8], 0.05, 16);
+        level.play_sound(host, "minecraft:entity.generic.explode", at, mod_api::SoundSource::Players, 0.4, 1.6);
+    }
+    if effect.splash > 0.0 {
+        let r = effect.radius;
+        let near: Vec<_> = level
+            .entities_in(host, [at[0] - r, at[1] - 1.5, at[2] - r], [at[0] + r, at[1] + 2.5, at[2] + r])
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|e| e.id() != hit.target && super::abilities::is_foe(host, *e))
+            .collect();
+        for e in near {
+            e.set_invulnerable_time(host, 0);
+            e.hurt(host, "minecraft:player_attack", effect.splash, attacker, attacker);
+            if effect.knock_up > 0.0 {
+                let _ = e.set_velocity(host, [0.0, effect.knock_up * 0.8, 0.0]);
+            }
+        }
+        level.send_particles(host, &mod_api::ParticleOptions::simple(px.sweep), None, chest, [r * 0.4, 0.2, r * 0.4], 0.0, 4);
+    }
+    if let Some(callout) = effect.callout {
+        session::lock().notify(hit.player, session::Notice::Callout(callout));
+    }
+}
+
 /// What a player's worn armour and held item add to the mod's stats.
 pub fn stats_of(host: &dyn ServerHost, player: PlayerRef) -> GearStats {
+    stats_and_sets(host, player).0
+}
+
+/// The mod's stats from gear, and the armour sets worn in full (their bonuses already counted).
+fn stats_and_sets(host: &dyn ServerHost, player: PlayerRef) -> (GearStats, Vec<ArmourSet>) {
     let mut total = GearStats::default();
+    let mut worn_ids: Vec<&'static str> = Vec::new();
     let held = player.selected_slot(host).map(|s| s as u32);
     for (slot, stack) in player.inventory_slots(host).unwrap_or_default() {
         let worn = (36..=39).contains(&slot);
@@ -231,10 +304,18 @@ pub fn stats_of(host: &dyn ServerHost, player: PlayerRef) -> GearStats {
             };
             if ok {
                 total.add(g.stats());
+                if worn {
+                    worn_ids.push(g.base);
+                }
             }
         }
     }
-    total
+    let full = sets::full_sets(worn_ids.iter().copied());
+    for set in &full {
+        let b = set.bonus();
+        total.add(GearStats { spell_power: b.spell_power, mana: b.mana, mana_regen: b.mana_regen, ..GearStats::default() });
+    }
+    (total, full)
 }
 
 /// Once a second: refresh every online player's gear stats.
@@ -243,7 +324,20 @@ pub fn on_tick(host: &mut dyn ServerHost) {
         return;
     }
     for player in host.players().server_players() {
-        let stats = stats_of(host, player);
+        let (stats, full) = stats_and_sets(host, player);
+        // A full set's effect, kept up while it's worn.
+        if let (Some(fx), Some(me)) = (super::registry::effects(), host.living(player.entity())) {
+            for set in full {
+                let Some((name, amp)) = set.bonus().effect else { continue };
+                let key = match name {
+                    "resistance" => fx.resistance,
+                    "speed" => fx.speed,
+                    "fire_resistance" => fx.fire_resistance,
+                    _ => continue,
+                };
+                me.add_effect(host, &mod_api::ActiveEffect::new(key, 60, amp, true, false, true));
+            }
+        }
         let dawnstring = super::artifacts::dawnstring_held(host, player);
         if let Some(s) = session::lock().players.get_mut(&player.uuid()) {
             s.gear = stats;
@@ -300,12 +394,16 @@ fn is_monster(kind: &str) -> bool {
 }
 
 /// `/rpg gear [rarity] [level]`: a piece of gear for testing.
-pub fn give_random(host: &mut dyn ServerHost, player: PlayerRef, rarity: Option<Rarity>, level: u32) -> Option<String> {
+pub fn give_random(host: &mut dyn ServerHost, player: PlayerRef, rarity: Option<Rarity>, level: u32, base: Option<&'static loot::Base>) -> Option<String> {
     let gear = {
         let mut sessions = session::lock();
         let mut g = Gear::random(level, 0.0, &mut sessions.rng);
-        if let Some(r) = rarity {
-            let base = g.base_info()?;
+        if rarity.is_some() || base.is_some() {
+            let base = match base {
+                Some(b) => b,
+                None => g.base_info()?,
+            };
+            let r = rarity.unwrap_or(g.rarity);
             g = Gear::roll(base, r, level, &mut sessions.rng);
         }
         g

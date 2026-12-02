@@ -36,6 +36,11 @@ registry.
   blessings.
 * **The forge**: blacksmiths hone gear to +5, reforge its affixes, and imbue weapons with an
   element (Flame, Frost, Venom, Storm, Radiant, Vampiric) that acts on every hit.
+* **Weapons and armour sets**: six weapon types with their own 3D models and combat arts:
+  the dagger (backstab), scimitar (flurry), battleaxe (cleave), glaive (reach, hamstring),
+  greatsword (executioner, its runes glowing) and warhammer (quake, its embers smouldering).
+  Four armour sets (Wardenplate, Arcanist's Regalia, Nightstalker's Garb, Dragonscale), each
+  dyed and trimmed to its own look, with a bonus for wearing all four pieces.
 * **Factions**: every kingdom remembers how you've treated it, from Hated to Exalted. Quests,
   slain bosses and won trials raise your standing (and its allies'; its rivals' fall); killing
   its people sinks it. Standing sets prices and quest rewards, how people greet you, and

@@ -62,6 +62,28 @@ Spell power, mana, mana regeneration and skill XP are the mod's own stats: they 
 | Diamond Breastplate | armour | Chest | 8 armour, 2 toughness | 30 |
 | Diamond Greaves | armour | Legs | 6 armour, 2 toughness | 30 |
 | Diamond Boots | armour | Feet | 3 armour, 2 toughness | 30 |
+| Dagger | melee weapon | MainHand | +3 damage, -1.2 speed | 3 |
+| Scimitar | melee weapon | MainHand | +5 damage, -2 speed | 14 |
+| Battleaxe | melee weapon | MainHand | +9 damage, -3.1 speed | 18 |
+| Glaive | melee weapon | MainHand | +6.5 damage, -2.8 speed | 22 |
+| Greatsword | melee weapon | MainHand | +9 damage, -3.2 speed | 30 |
+| Warhammer | melee weapon | MainHand | +11 damage, -3.4 speed | 36 |
+| Arcanist's Hood | armour | Head | 1 armour | 12 |
+| Arcanist's Robe | armour | Chest | 4 armour | 12 |
+| Arcanist's Skirts | armour | Legs | 3 armour | 12 |
+| Arcanist's Slippers | armour | Feet | 1 armour | 12 |
+| Warden's Helm | armour | Head | 3 armour, 1 toughness | 18 |
+| Warden's Cuirass | armour | Chest | 7 armour, 1 toughness | 18 |
+| Warden's Tassets | armour | Legs | 5 armour, 1 toughness | 18 |
+| Warden's Sabatons | armour | Feet | 2 armour, 1 toughness | 18 |
+| Nightstalker's Mask | armour | Head | 2 armour | 22 |
+| Nightstalker's Jerkin | armour | Chest | 6 armour | 22 |
+| Nightstalker's Breeches | armour | Legs | 5 armour | 22 |
+| Nightstalker's Treads | armour | Feet | 2 armour | 22 |
+| Dragonscale Helm | armour | Head | 3 armour, 3 toughness | 35 |
+| Dragonscale Hauberk | armour | Chest | 8 armour, 3 toughness | 35 |
+| Dragonscale Greaves | armour | Legs | 6 armour, 3 toughness | 35 |
+| Dragonscale Boots | armour | Feet | 3 armour, 3 toughness | 35 |
 
 ## The forge
 

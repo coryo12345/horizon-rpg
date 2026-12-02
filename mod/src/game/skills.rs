@@ -57,6 +57,20 @@ pub fn on_incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
                 let damage = event.container.new_damage();
                 sessions.imbued.push(super::session::ImbuedHit { player: attacker, target: event.entity as u32, imbue, damage, roll });
             }
+            // The mod's weapons: their art acts after the hit (a run of hits within 2 s counts).
+            let art = sessions.players.get(&attacker).and_then(|s| s.gear.art);
+            if let Some(art) = art
+                && damage_type == "minecraft:player_attack"
+            {
+                let now = sessions.now;
+                let streak = match sessions.streaks.get(&attacker) {
+                    Some((n, at)) if now.saturating_sub(*at) <= 40 => n + 1,
+                    _ => 1,
+                };
+                sessions.streaks.insert(attacker, (streak, now));
+                let damage = event.container.new_damage();
+                sessions.art_hits.push(super::session::ArtHit { player: attacker, target: event.entity as u32, art, damage, streak });
+            }
         }
     }
 
@@ -222,6 +236,10 @@ pub fn resolve_combat(host: &mut dyn ServerHost) {
     let imbued = std::mem::take(&mut session::lock().imbued);
     for hit in imbued {
         super::gear::imbued_hit(host, hit);
+    }
+    let arts = std::mem::take(&mut session::lock().art_hits);
+    for hit in arts {
+        super::gear::art_hit(host, hit);
     }
     let events = std::mem::take(&mut session::lock().combat);
     for event in events {

@@ -5,7 +5,9 @@
 //! to vanilla attributes (the adapter writes them as attribute modifiers, together with the
 //! base item's own stats, which a modifier list replaces) or to the mod's own stats
 //! ([`GearStats`]: spell power, mana, skill XP), which the adapter reads from worn gear.
+pub mod arts;
 pub mod forge;
+pub mod sets;
 
 use crate::rpg::util::codec::{Codec, DecodeError, DecodeResult, Reader, Writer};
 use crate::rpg::util::rng::Rng;
@@ -151,6 +153,30 @@ bases! {
     "minecraft:diamond_chestplate", "Diamond Breastplate", Armor, Chest, 8.0, 2.0, 30;
     "minecraft:diamond_leggings", "Diamond Greaves", Armor, Legs, 6.0, 2.0, 30;
     "minecraft:diamond_boots", "Diamond Boots", Armor, Feet, 3.0, 2.0, 30;
+    // The mod's own weapons, each with an art (see `arts`).
+    "rpg:dagger", "Dagger", Melee, MainHand, 3.0, -1.2, 3;
+    "rpg:scimitar", "Scimitar", Melee, MainHand, 5.0, -2.0, 14;
+    "rpg:battleaxe", "Battleaxe", Melee, MainHand, 9.0, -3.1, 18;
+    "rpg:glaive", "Glaive", Melee, MainHand, 6.5, -2.8, 22;
+    "rpg:greatsword", "Greatsword", Melee, MainHand, 9.0, -3.2, 30;
+    "rpg:warhammer", "Warhammer", Melee, MainHand, 11.0, -3.4, 36;
+    // The mod's own armour sets (see `sets`).
+    "rpg:arcanist_helmet", "Arcanist's Hood", Armor, Head, 1.0, 0.0, 12;
+    "rpg:arcanist_chestplate", "Arcanist's Robe", Armor, Chest, 4.0, 0.0, 12;
+    "rpg:arcanist_leggings", "Arcanist's Skirts", Armor, Legs, 3.0, 0.0, 12;
+    "rpg:arcanist_boots", "Arcanist's Slippers", Armor, Feet, 1.0, 0.0, 12;
+    "rpg:warden_helmet", "Warden's Helm", Armor, Head, 3.0, 1.0, 18;
+    "rpg:warden_chestplate", "Warden's Cuirass", Armor, Chest, 7.0, 1.0, 18;
+    "rpg:warden_leggings", "Warden's Tassets", Armor, Legs, 5.0, 1.0, 18;
+    "rpg:warden_boots", "Warden's Sabatons", Armor, Feet, 2.0, 1.0, 18;
+    "rpg:nightstalker_helmet", "Nightstalker's Mask", Armor, Head, 2.0, 0.0, 22;
+    "rpg:nightstalker_chestplate", "Nightstalker's Jerkin", Armor, Chest, 6.0, 0.0, 22;
+    "rpg:nightstalker_leggings", "Nightstalker's Breeches", Armor, Legs, 5.0, 0.0, 22;
+    "rpg:nightstalker_boots", "Nightstalker's Treads", Armor, Feet, 2.0, 0.0, 22;
+    "rpg:dragonscale_helmet", "Dragonscale Helm", Armor, Head, 3.0, 3.0, 35;
+    "rpg:dragonscale_chestplate", "Dragonscale Hauberk", Armor, Chest, 8.0, 3.0, 35;
+    "rpg:dragonscale_leggings", "Dragonscale Greaves", Armor, Legs, 6.0, 3.0, 35;
+    "rpg:dragonscale_boots", "Dragonscale Boots", Armor, Feet, 3.0, 3.0, 35;
 }
 
 pub fn base(id: &str) -> Option<&'static Base> {
@@ -400,6 +426,9 @@ impl Gear {
             Class::Melee | Class::Focus => {
                 // The vanilla ids, so the tooltip shows them as the weapon's own stats.
                 out_base(&mut m, b);
+                if let Some(reach) = arts::Art::of(b.id).map(|a| a.reach()).filter(|r| *r != 0.0) {
+                    m("minecraft:entity_interaction_range", "reach", reach as f64, Operation::Add);
+                }
             }
             Class::Armor => {
                 m("minecraft:armor", &format!("armor.{}", slot), b.power as f64, Operation::Add);
@@ -419,7 +448,7 @@ impl Gear {
 
     /// The mod's own stats this piece gives.
     pub fn stats(&self) -> GearStats {
-        let mut s = GearStats { imbue: self.imbue, ..GearStats::default() };
+        let mut s = GearStats { imbue: self.imbue, art: arts::Art::of(self.base), ..GearStats::default() };
         let (base_mult, affix_mult) = self.hone_factors();
         for a in &self.affixes {
             let v = a.value * affix_mult;
@@ -443,6 +472,12 @@ impl Gear {
     /// Tooltip lines (after the name): rarity and level, then each affix.
     pub fn lore(&self) -> Vec<String> {
         let mut out = vec![format!("{} · Item Level {}", self.rarity.name(), self.level)];
+        if let Some(art) = arts::Art::of(self.base) {
+            out.push(art.describe().into());
+        }
+        if let Some(set) = sets::ArmourSet::of(self.base) {
+            out.push(format!("{}. {}", set.name(), set.describe()));
+        }
         let (_, affix_mult) = self.hone_factors();
         out.extend(self.affixes.iter().map(|a| a.kind.describe(a.value * affix_mult)));
         if self.honed > 0 {
@@ -493,6 +528,8 @@ pub struct GearStats {
     pub xp_bonus: f32,
     /// The held weapon's element.
     pub imbue: Option<Imbue>,
+    /// The held weapon's art.
+    pub art: Option<arts::Art>,
 }
 
 impl GearStats {
@@ -502,6 +539,7 @@ impl GearStats {
         self.mana_regen += o.mana_regen;
         self.xp_bonus += o.xp_bonus;
         self.imbue = self.imbue.or(o.imbue);
+        self.art = self.art.or(o.art);
     }
 }
 

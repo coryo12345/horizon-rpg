@@ -469,9 +469,28 @@ balance, server guide), settlement walls and gates.
       loadout and character sheet. **Verified in game:** all models on stands, on the ground
       and in first person; fist and cage on a zombie; the hidden spellbook.
 
+- [x] **New weapons and armour sets.** Six weapon bases (`rpg:dagger`, `scimitar`, `battleaxe`,
+      `glaive`, `greatsword`, `warhammer`; content items on sword/axe templates) with 3D models
+      from `tools/gen_gear.py` (the greatsword's fuller runes and the warhammer's ember cracks
+      are animated; inventory icons are rendered from the models). Each has an art
+      (`rpg/loot/arts.rs`): Backstab +75% from behind, Flurry (every third hit in a run strikes
+      again), Cleave (40% to foes beside), Hamstring (+1.5 reach, slows), Executioner (+60%
+      under 35% health), Quake (knock-up, 30% splash). Arts resolve after the hit, queued from
+      the damage hook. Four armour sets (`rpg/loot/sets.rs`), 16 bases: Wardenplate (iron,
+      diamond "silence" trim; Resistance I), Arcanist's Regalia (violet leather, gold "spire";
+      +25% spell power, +40 mana, mana regen), Nightstalker's Garb (charcoal leather, emerald
+      "eye"; Speed I), Dragonscale (netherite, redstone "rib"; fire immunity). Set bonuses
+      need all four pieces. The looks are dye and trim components because Horizon's client
+      doesn't yet draw a stack's own `equippable` asset (tested: the item's default wins). The
+      mod's weapons skip the epic glint, which washed out their models. `/rpg gear <rarity>
+      <level> <base>` makes a chosen base. **Verified in game:** all six weapons in hand and in
+      the hotbar; all four looks worn; the Warden set's Resistance; Quake's splash on a second
+      zombie (20 → 13.5).
+
 ### Still open
 - Fight a Great Delve's lord in game (rally at 2/3 and 1/3, party scaling).
-- From the owner's list: a main story; new weapon types with 3D models; custom armour.
+- From the owner's list: a main story.
+- Custom worn armour textures once Horizon's client honours a stack's `equippable` asset.
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.
 - A balance pass from real play (XP curve, quest rewards, boss health, gear values); every knob

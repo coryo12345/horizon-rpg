@@ -75,6 +75,16 @@ pub struct ImbuedHit {
     pub roll: f64,
 }
 
+/// A hit with one of the mod's weapons, for its art to act on at the end of the tick.
+#[derive(Clone, Copy, Debug)]
+pub struct ArtHit {
+    pub player: u128,
+    pub target: u32,
+    pub art: crate::rpg::loot::arts::Art,
+    pub damage: f32,
+    pub streak: u32,
+}
+
 /// A hit or hurt seen by a restricted-host hook, resolved at the next server tick.
 #[derive(Clone, Debug)]
 pub enum CombatEvent {
@@ -108,6 +118,10 @@ pub struct Sessions {
     pub combat: Vec<CombatEvent>,
     /// Imbued weapon hits this tick.
     pub imbued: Vec<ImbuedHit>,
+    /// Weapon-art hits this tick.
+    pub art_hits: Vec<ArtHit>,
+    /// Each player's run of melee hits: (hits, game time of the last).
+    pub streaks: HashMap<u128, (u32, u64)>,
     pub pending_breaks: Vec<PendingBreak>,
     pub spawns: Vec<PendingSpawn>,
     pub rng: Rng,
@@ -124,6 +138,8 @@ impl Sessions {
             by_entity: HashMap::new(),
             combat: Vec::new(),
             imbued: Vec::new(),
+            art_hits: Vec::new(),
+            streaks: HashMap::new(),
             pending_breaks: Vec::new(),
             spawns: Vec::new(),
             rng: Rng::new(0x5EED_0F_5E55_1045),
