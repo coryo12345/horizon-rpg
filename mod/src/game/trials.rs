@@ -186,6 +186,9 @@ fn succeed(host: &mut dyn ServerHost, r: &Running, player: PlayerRef) {
         }
     }
     give_coins(host, player, r.trial.coins);
+    if let Some(k) = super::factions::kingdom_of_poi(host, player, r.poi) {
+        super::factions::record(host, player, k, crate::rpg::faction::Deed::Trial);
+    }
     // Once in a long while, a shrine gives up something older than itself.
     let mut gift_rng = Rng::new((r.poi as u64) << 40 ^ r.day as u64 ^ (r.player as u64).rotate_left(7));
     if let Some(a) = super::artifacts::shrine_gift(host, gift_rng.f64(), gift_rng.next_u64()) {

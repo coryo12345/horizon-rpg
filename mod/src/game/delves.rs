@@ -349,6 +349,12 @@ pub fn on_death(host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
     let Some((poi, b)) = boss_of(event.entity) else { return };
     let killer = (event.source.causing > 0).then(|| session::lock().by_entity.get(&(event.source.causing as u32)).copied()).flatten();
     with(|s| s.killer = killer);
+    // The kingdom whose land the delve lies under is grateful.
+    if let Some(p) = killer.and_then(|u| host.player(u))
+        && let Some(k) = super::factions::kingdom_of_poi(host, p, poi)
+    {
+        super::factions::record(host, p, k, crate::rpg::faction::Deed::Boss);
+    }
     let day = overworld(host).and_then(|l| l.day_time(host)).map_or(0, |t| (t.max(0) as u64 / DAY) as u32);
     let mut cleared = load_cleared(host);
     cleared.0.insert(poi, day);

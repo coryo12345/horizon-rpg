@@ -44,6 +44,7 @@ fn main() {
         Page { file: "npcs", title: "People", body: npcs() },
         Page { file: "mounts", title: "Mounts", body: mounts() },
         Page { file: "artifacts", title: "Artifacts", body: artifacts() },
+        Page { file: "factions", title: "Factions and Reputation", body: factions() },
         Page { file: "commands", title: "Commands and Settings", body: commands() },
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/wiki");
@@ -85,6 +86,7 @@ fn index() -> String {
         ("npcs", "People", "residents, travellers, professions and traits"),
         ("mounts", "Mounts", "riding whistles, breeds, training and where to get a steed"),
         ("artifacts", "Artifacts", "one-of-a-kind items with powers of their own"),
+        ("factions", "Factions and Reputation", "how each kingdom regards you, and what that changes"),
         ("commands", "Commands and Settings", "chat commands and the server settings file"),
     ] {
         let _ = writeln!(s, "- [{title}]({file}.md): {what}");
@@ -427,6 +429,27 @@ fn artifacts() -> String {
     s
 }
 
+fn factions() -> String {
+    use rpg_core_tests::rpg::faction::{Deed, Standing};
+    let mut s = String::from("Every kingdom is a faction, and remembers how you've treated it. Your reputation with each runs from -1000 to 1000, in standings. `/rpg reputation` shows yours with every kingdom, and how the kingdoms regard each other. Crossing into a kingdom's land, the banner shows your standing there (unless it's Neutral).\n\n## Standings\n\n| Standing | From | Prices | Quest coin | Will deal with you |\n|---|---|---|---|---|\n");
+    for st in Standing::ALL {
+        let deal = if st.will_deal() { "yes" } else { "no: news and directions only" };
+        let _ = writeln!(s, "| {} | {} | x{:.2} | x{:.2} | {deal} |", st.name(), st.floor(), st.price_factor(), st.reward_factor());
+    }
+    s.push_str("\nTraders who'd sell to you also pay you less for what you sell them, by the same factor. People greet you by your standing: an Exalted visitor is hailed as a champion, a Hated one told to leave.\n\n## Deeds\n\n| Deed | Reputation with the kingdom |\n|---|---|\n");
+    for (name, d) in [
+        ("A quest handed in (worth 100 copper / 300 copper)", Deed::Quest(100)),
+        ("A delve's boss slain in its lands", Deed::Boss),
+        ("A shrine's trial won in its lands", Deed::Trial),
+        ("One of its people killed (travellers too)", Deed::Murder),
+    ] {
+        let worth = if let Deed::Quest(_) = d { format!("+{} / +{}", d.worth(), Deed::Quest(300).worth()) } else { format!("{:+}", d.worth()) };
+        let _ = writeln!(s, "| {name} | {worth} |");
+    }
+    s.push_str("\nQuests count for the kingdom of the person who gave them. Bigger quests count for more, up to +60.\n\n## Allies and rivals\n\nKingdoms have their own politics, settled when the world is made: militant realms clash, merchant realms trade with almost anyone, the pious and the scholarly mistrust each other. A good deed for a kingdom earns a third as much with its allies, and costs a third as much with its rivals. Harm done to a kingdom pleases no one.\n");
+    s
+}
+
 fn commands() -> String {
     let mut s = String::from("## Commands\n\n| Command | Who | Does |\n|---|---|---|\n");
     for (c, who, what) in [
@@ -438,6 +461,7 @@ fn commands() -> String {
         ("/rpg delve", "anyone", "the nearest delve, its boss and where it waits"),
         ("/rpg npcs", "anyone", "residents nearby and where they're heading"),
         ("/rpg artifacts", "anyone", "the world's artifacts: who found them, who bears them"),
+        ("/rpg reputation", "anyone", "your standing with every kingdom, and their alliances and rivalries"),
         ("/rpg artifact <name>", "operator", "grant an artifact that hasn't been found, or restore a lost one (thunderfall, dawnstring, verdant_lantern, hourglass, wyrmhook, midas_coin, wildheart_horn, veil)"),
         ("/rpg setlevel <player> <skill> <level>", "operator", "set a skill's level"),
         ("/rpg addxp <player> <skill> <amount>", "operator", "add skill XP"),

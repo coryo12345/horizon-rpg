@@ -179,9 +179,25 @@ pub fn on_join(event: &EntityJoinLevelEvent<'_>) {
     }
 }
 
-pub fn on_death(event: &LivingDeathEvent<'_>) {
-    if event.kind == KIND {
-        with(|w| w.deaths.push(event.entity));
+pub fn on_death(host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
+    if event.kind != KIND {
+        return;
+    }
+    with(|w| w.deaths.push(event.entity));
+    // A player who kills one of a kingdom's people is not forgiven quickly.
+    let killer = (event.source.causing > 0).then(|| session::lock().by_entity.get(&(event.source.causing as u32)).copied()).flatten();
+    let id = with(|w| w.brains.get(&event.entity).map(|b| b.id));
+    if let (Some(uuid), Some(id)) = (killer, id)
+        && let Some(player) = host.player(uuid)
+    {
+        let kingdom = if id.is_traveller() {
+            current_realm(host).and_then(|r| core::traveller(&r.plan, id)).as_ref().and_then(super::factions::kingdom_of)
+        } else {
+            super::factions::kingdom_of_settlement(host, player, id.settlement)
+        };
+        if let Some(k) = kingdom {
+            super::factions::record(host, player, k, crate::rpg::faction::Deed::Murder);
+        }
     }
 }
 
@@ -289,7 +305,8 @@ fn reply(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Opti
     let have = |item: &str| carried.get(item).copied().unwrap_or(0);
     let log = session::lock().players.get(&player.uuid()).map(|s| s.profile.quests.clone()).unwrap_or_default();
     let held = super::gear::held(host, player).map(|(_, g)| g);
-    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have, held: held.as_ref() };
+    let standing = super::factions::kingdom_of(&npc).map_or(crate::rpg::faction::Standing::Neutral, |k| super::factions::standing(player.uuid(), k));
+    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have, held: held.as_ref(), standing };
     Some(match choice {
         None => Reply { view: Some(dialogue::open(&npc, &scene)), effect: None },
         Some(c) => dialogue::answer(&npc, &scene, c),

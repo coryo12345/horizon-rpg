@@ -208,6 +208,8 @@ pub struct Scene<'a> {
     pub have: &'a dyn Fn(&str) -> u32,
     /// The gear in the player's main hand, if any (for the forge).
     pub held: Option<&'a crate::rpg::loot::Gear>,
+    /// How the NPC's kingdom regards the player.
+    pub standing: crate::rpg::faction::Standing,
 }
 
 impl Scene<'_> {
@@ -307,6 +309,11 @@ pub fn open(npc: &Npc, scene: &Scene<'_>) -> DialogueView {
     let mut rng = Rng::new(combine(npc.seed, scene.day_time / 1000));
     let a = if npc.profession == Profession::Child { CHILD_OPENERS } else { opener(npc.traits[0]) };
     let a = rng.pick(a).copied().unwrap_or("Hello.");
+    // How the kingdom regards you colours the welcome (children don't keep track).
+    let a = match scene.standing.greeting() {
+        Some(g) if npc.profession != Profession::Child => g,
+        _ => a,
+    };
     let b = rng.pick(profession_line(npc.profession)).copied().unwrap_or("");
     let text = fill(&format!("{a} {b}"), npc, scene).trim().to_string();
     view(npc, scene, text)
@@ -315,15 +322,19 @@ pub fn open(npc: &Npc, scene: &Scene<'_>) -> DialogueView {
 /// A page with the usual answers: quests to hand in here, then talk, work, trade, farewell.
 fn view(npc: &Npc, scene: &Scene<'_>, text: String) -> DialogueView {
     let mut choices: Vec<Answer> = turn_in_answers(npc, scene);
-    choices.extend([Answer::plain(Choice::Talk), Answer::plain(Choice::Directions), Answer::plain(Choice::Work)]);
-    if npc.profession.trades() {
-        choices.push(Answer::plain(Choice::Trade));
-    }
-    if npc.profession.keeps_stables() && !npc.id.is_traveller() {
-        choices.push(Answer::plain(Choice::Stables));
-    }
-    if npc.profession == Profession::Blacksmith {
-        choices.push(Answer::plain(Choice::Forge));
+    choices.extend([Answer::plain(Choice::Talk), Answer::plain(Choice::Directions)]);
+    // Those their kingdom won't deal with get news and directions, nothing more.
+    if scene.standing.will_deal() {
+        choices.push(Answer::plain(Choice::Work));
+        if npc.profession.trades() {
+            choices.push(Answer::plain(Choice::Trade));
+        }
+        if npc.profession.keeps_stables() && !npc.id.is_traveller() {
+            choices.push(Answer::plain(Choice::Stables));
+        }
+        if npc.profession == Profession::Blacksmith {
+            choices.push(Answer::plain(Choice::Forge));
+        }
     }
     choices.push(Answer::plain(Choice::Farewell));
     choices.truncate(MAX_ANSWERS);
@@ -367,6 +378,11 @@ fn plain(view: Option<DialogueView>) -> Reply {
 /// The answer to a choice.
 pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
     let mut rng = Rng::new(combine(npc.seed ^ choice.tag() as u64, scene.day_time / 600));
+    let refused = !scene.standing.will_deal()
+        && !matches!(choice, Choice::Talk | Choice::Directions | Choice::Farewell | Choice::Back | Choice::TurnIn(_));
+    if refused {
+        return plain(Some(view(npc, scene, "I'll not do business with the likes of you.".into())));
+    }
     let text = match choice {
         Choice::Farewell => return plain(None),
         Choice::Back => return plain(Some(open(npc, scene))),
@@ -790,7 +806,7 @@ mod tests {
                 if i >= 8 && !matches!(n.profession, Profession::Child | Profession::Bard) {
                     continue;
                 }
-                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have, held: None };
+                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral };
                 let first = open(&n, &scene);
                 assert!(!first.text.is_empty() && !first.text.contains('{'), "{}", first.text);
                 assert_eq!(first.choices.last().map(|a| a.choice), Some(Choice::Farewell));
@@ -820,7 +836,7 @@ mod tests {
             .expect("a stablemaster somewhere");
         let broke = |_: &str| 0;
         let rich = |id: &str| if id == "rpg:gold_coin" { 50 } else { 0 };
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke, held: None };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke, held: None, standing: crate::rpg::faction::Standing::Neutral };
         assert!(open(&keeper, &scene).choices.iter().any(|a| a.choice == Choice::Stables));
         let page = answer(&keeper, &scene, Choice::Stables).view.unwrap();
         let buy = page.choices.iter().find_map(|a| match a.choice {
@@ -858,7 +874,7 @@ mod tests {
             "minecraft:iron_ingot" | "minecraft:blaze_powder" => 64,
             _ => 0,
         };
-        let empty = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &rich, held: None };
+        let empty = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &rich, held: None, standing: crate::rpg::faction::Standing::Neutral };
         assert!(open(&smith, &empty).choices.iter().any(|a| a.choice == Choice::Forge));
         let nothing = answer(&smith, &empty, Choice::Forge).view.unwrap();
         assert_eq!(nothing.choices.len(), 1, "nothing in hand: only Back");
@@ -883,6 +899,27 @@ mod tests {
     }
 
     #[test]
+    fn hostile_kingdoms_wont_deal() {
+        use crate::rpg::faction::Standing;
+        let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        let log = QuestLog::default();
+        let have = |_: &str| 0;
+        let s = &plan.settlements[0];
+        let layout = index.layout(s.id).unwrap();
+        let smith = residents(&plan, layout).into_iter().map(|id| npc(&plan, layout, id).unwrap()).find(|n| n.profession.trades()).unwrap();
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: Standing::Hostile };
+        let first = open(&smith, &scene);
+        assert!(first.text.contains("We know what you've done"), "{}", first.text);
+        assert!(!first.choices.iter().any(|a| matches!(a.choice, Choice::Work | Choice::Trade | Choice::Forge | Choice::Stables)));
+        assert!(first.choices.iter().any(|a| a.choice == Choice::Talk));
+        let r = answer(&smith, &scene, Choice::Trade);
+        assert!(r.effect.is_none() && r.view.unwrap().text.contains("not do business"));
+        let friendly = Scene { standing: Standing::Exalted, ..scene };
+        assert!(open(&smith, &friendly).choices.iter().any(|a| a.choice == Choice::Trade));
+    }
+
+    #[test]
     fn travellers_talk_and_trade() {
         let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
         let index = PlanIndex::build(&plan);
@@ -893,7 +930,7 @@ mod tests {
         let layout = index.layout(s.id).unwrap();
         for slot in 0..4 {
             let n = crate::rpg::npc::traveller(&plan, NpcId { settlement: crate::rpg::npc::TRAVELLER, plot: 0, slot }).unwrap();
-            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None };
+            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral };
             let first = open(&n, &scene);
             assert!(!first.title.contains(&s.name), "{}", first.title);
             let work = answer(&n, &scene, Choice::Work).view.unwrap();
@@ -916,7 +953,7 @@ mod tests {
             .map(|id| npc(&plan, layout, id).unwrap())
             .find_map(|n| (0..5u64).map(|d| d * 24000 + 3000).find(|t| !generate::offers(&plan, &index, &n, t / 24000).is_empty()).map(|t| (n, t)))
             .unwrap();
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral };
         let work = answer(&n, &scene, Choice::Work).view.unwrap();
         let first = work.choices.iter().find(|a| matches!(a.choice, Choice::Offer(_))).unwrap().choice;
         let Choice::Offer(i) = first else { unreachable!() };

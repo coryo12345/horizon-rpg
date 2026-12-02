@@ -122,7 +122,7 @@ impl Hooks for Mod {
     }
 
     fn living_death(&self, host: &mut dyn ServerHost, event: &mut LivingDeathEvent<'_>) -> Flow {
-        game::npc::on_death(event);
+        game::npc::on_death(host, event);
         game::quests::on_death(host, event);
         game::delves::on_death(host, event);
         game::mounts::on_death(host, event.entity);

@@ -92,11 +92,15 @@ impl Atlas {
     /// The kingdom whose land `p` is in: by the land map, or else the nearest settlement's
     /// within 300 blocks.
     pub fn kingdom_at(&self, p: [i32; 2]) -> Option<&AtlasKingdom> {
-        let id = match &self.land {
+        self.kingdoms.get(self.kingdom_id_at(p)? as usize)
+    }
+
+    /// The id of the kingdom whose land `p` is in (as `kingdom_at`).
+    pub fn kingdom_id_at(&self, p: [i32; 2]) -> Option<u16> {
+        match &self.land {
             Some(l) => l.owner_at(p),
             None => self.settlements.iter().filter(|s| dist(s.pos, p) < 300.0).min_by(|a, b| dist(a.pos, p).total_cmp(&dist(b.pos, p))).map(|s| s.kingdom),
-        }?;
-        self.kingdoms.get(id as usize)
+        }
     }
 
     /// "Viasena, a village of the Principality of Oraena", "The Principality of Oraena",

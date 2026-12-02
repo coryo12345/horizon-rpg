@@ -18,7 +18,13 @@ fn build(host: &mut dyn ServerHost, player: PlayerRef, entity: u32) -> Option<(S
     if !npc.profession.trades() {
         return None;
     }
-    let shop = Shop::of(&npc, kingdom, day_time / DAY);
+    let mut shop = Shop::of(&npc, kingdom, day_time / DAY);
+    // Prices follow how the kingdom regards you: dearer to its enemies, kinder to its friends.
+    let factor = super::factions::standing(player.uuid(), kingdom.id).price_factor();
+    if !super::factions::standing(player.uuid(), kingdom.id).will_deal() {
+        return None;
+    }
+    shop.reprice(factor);
     let carried = counts(host, player);
     let held: Vec<(String, u32)> = carried.iter().map(|(k, v)| (k.clone(), *v)).collect();
     let view = ShopView {

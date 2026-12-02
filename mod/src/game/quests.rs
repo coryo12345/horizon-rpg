@@ -141,7 +141,10 @@ pub fn complete(host: &mut dyn ServerHost, player: PlayerRef, i: usize) -> bool 
         take(host, player, item, *count);
     }
     let r = &q.reward;
-    let coins = (r.coins as f64 * super::config::get().quest_reward_multiplier).round() as u32;
+    // The giver's kingdom pays its friends better, and remembers the help.
+    let kingdom = if q.id.giver.is_traveller() { None } else { super::factions::kingdom_of_settlement(host, player, q.id.giver.settlement) };
+    let favour = kingdom.map_or(1.0, |k| super::factions::standing(player.uuid(), k).reward_factor());
+    let coins = (r.coins as f64 * super::config::get().quest_reward_multiplier * favour).round() as u32;
     if coins > 0 {
         give_coins(host, player, coins);
     }
@@ -163,6 +166,9 @@ pub fn complete(host: &mut dyn ServerHost, player: PlayerRef, i: usize) -> bool 
     }
     let line = text::line([text::bold("Quest complete: ", GOLD), text::bold(format!("{} ", q.title), WHITE), text::colored(format!("— {}.", r.describe()), GREY)]);
     let _ = player.tell(host, line);
+    if let Some(k) = kingdom {
+        super::factions::record(host, player, k, crate::rpg::faction::Deed::Quest(r.coins));
+    }
     let _ = player.play_sound(host, "minecraft:ui.toast.challenge_complete", SoundSource::Players, 0.6, 1.0);
     true
 }

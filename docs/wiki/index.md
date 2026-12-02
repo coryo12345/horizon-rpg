@@ -19,4 +19,5 @@ Horizon RPG turns Minecraft (Horizon, 26.3) into a multiplayer role-playing game
 - [People](npcs.md): residents, travellers, professions and traits
 - [Mounts](mounts.md): riding whistles, breeds, training and where to get a steed
 - [Artifacts](artifacts.md): one-of-a-kind items with powers of their own
+- [Factions and Reputation](factions.md): how each kingdom regards you, and what that changes
 - [Commands and Settings](commands.md): chat commands and the server settings file

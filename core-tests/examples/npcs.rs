@@ -22,7 +22,7 @@ fn main() {
         if i < 6 {
             let log = Default::default();
             let have = |_: &str| 0;
-            let scene = dialogue::Scene { plan: &plan, layout, settlement: s, day_time: 2000 + i as u64 * 3000, player: "Steve", entity: 1, index: &idx, quests: &log, have: &have, held: None };
+            let scene = dialogue::Scene { plan: &plan, layout, settlement: s, day_time: 2000 + i as u64 * 3000, player: "Steve", entity: 1, index: &idx, quests: &log, have: &have, held: None, standing: rpg_core_tests::rpg::faction::Standing::Neutral };
             println!("    > {}", dialogue::open(&n, &scene).text);
             for c in [dialogue::Choice::Talk, dialogue::Choice::Directions] {
                 println!("    [{}] {}", c.label(), dialogue::answer(&n, &scene, c).view.unwrap().text);

@@ -36,6 +36,10 @@ registry.
   blessings.
 * **The forge**: blacksmiths hone gear to +5, reforge its affixes, and imbue weapons with an
   element (Flame, Frost, Venom, Storm, Radiant, Vampiric) that acts on every hit.
+* **Factions**: every kingdom remembers how you've treated it, from Hated to Exalted. Quests,
+  slain bosses and won trials raise your standing (and its allies'; its rivals' fall); killing
+  its people sinks it. Standing sets prices and quest rewards, how people greet you, and
+  whether they'll deal with you at all. `/rpg reputation`.
 * **Artifacts**: eight one-of-a-kind items, each found once per world and passed hand to hand:
   Thunderfall (a hammer you hurl and call back), Dawnstring (a sun bow that brings down
   Sunfall), the Verdant Lantern (bridges, walls and fists of light), the Hourglass of Echoes

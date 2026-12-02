@@ -13,6 +13,7 @@ pub mod artifacts;
 pub mod boss;
 pub mod config;
 pub mod economy;
+pub mod faction;
 pub mod loot;
 pub mod magic;
 pub mod mounts;

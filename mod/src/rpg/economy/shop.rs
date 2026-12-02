@@ -87,6 +87,18 @@ impl Shop {
     }
 
     /// What the trader pays for one of `item`, or None if they don't want it.
+    /// Prices for a customer the kingdom regards well or badly: what the trader sells costs
+    /// `factor` times as much, and what they buy fetches as much less.
+    pub fn reprice(&mut self, factor: f64) {
+        let factor = factor.max(0.1);
+        for l in &mut self.sells {
+            l.price = ((l.price as f64 * factor).round() as u32).max(1);
+        }
+        for (_, f) in &mut self.kingdom_factor {
+            *f /= factor;
+        }
+    }
+
     pub fn buy_price(&self, item: &str) -> Option<u32> {
         let i = info(item)?;
         let f = self.kingdom_factor.iter().find(|(g, _)| *g == i.kind)?.1;
@@ -156,6 +168,33 @@ mod tests {
     use crate::rpg::world::index::PlanIndex;
     use crate::rpg::world::planner::{PlanConfig, plan};
     use crate::rpg::world::terrain::FakeTerrain;
+
+    #[test]
+    fn standing_moves_prices_both_ways() {
+        use crate::rpg::world::planner::{PlanConfig, plan};
+        use crate::rpg::world::terrain::FakeTerrain;
+        let plan = plan(3, &mut FakeTerrain { seed: 3 }, &PlanConfig::default());
+        let index = crate::rpg::world::index::PlanIndex::build(&plan);
+        let (npc, kingdom) = plan
+            .settlements
+            .iter()
+            .find_map(|s| {
+                let layout = index.layout(s.id)?;
+                let n = crate::rpg::npc::residents(&plan, layout).into_iter().filter_map(|id| crate::rpg::npc::npc(&plan, layout, id)).find(|n| n.profession == Profession::Blacksmith)?;
+                Some((n, plan.kingdom(s.kingdom)?))
+            })
+            .unwrap();
+        let base = Shop::of(&npc, kingdom, 1);
+        let mut dear = base.clone();
+        dear.reprice(1.5);
+        let mut cheap = base.clone();
+        cheap.reprice(0.85);
+        for ((b, d), c) in base.sells.iter().zip(&dear.sells).zip(&cheap.sells) {
+            assert!(d.price >= b.price && c.price <= b.price);
+        }
+        let item = "minecraft:iron_ingot";
+        assert!(dear.buy_price(item) <= base.buy_price(item) && cheap.buy_price(item) >= base.buy_price(item));
+    }
 
     #[test]
     fn traders_stock_and_buy() {

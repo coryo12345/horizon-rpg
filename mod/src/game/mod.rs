@@ -11,6 +11,7 @@ pub mod client;
 pub mod commands;
 pub mod config;
 pub mod delves;
+pub mod factions;
 pub mod gear;
 pub mod players;
 pub mod mounts;

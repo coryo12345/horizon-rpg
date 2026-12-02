@@ -420,6 +420,21 @@ balance, server guide), settlement walls and gates.
       stampede tossed a zombie 12 blocks, shadow dance struck two zombies from behind, and
       four artifacts lost in a river when the tester drowned came back with `H`.
 
+- [x] **Factions.** Core `rpg/faction.rs`: each kingdom is a faction; reputation -1000..1000 in
+      seven standings (Hated, Hostile, Unfriendly, Neutral, Friendly, Honored, Exalted) with price
+      and quest-reward factors, greetings, and whether people deal with you; deeds (quests by
+      their worth, delve bosses, shrine trials, murders) spill a third to allies and cost a third
+      with rivals (relations from temperament and the seed, symmetric). Reputation lives in the
+      profile (record field 8). Adapter `game/factions.rs`: deeds recorded at quest turn-in (the
+      giver's kingdom), boss deaths (the delve's), trial wins (the shrine's), and NPC murders
+      (the resident's or traveller's), with a chat line on every change of standing (Exalted:
+      "hailed as a Champion"). Dialogue (`Scene::standing`): greeting by standing; Hostile and
+      Hated get news and directions only. Shops reprice (`Shop::reprice`); quest coin scales.
+      The region banner shows your standing. `/rpg reputation`. Wiki page `factions.md`.
+      **Verified in game:** `/rpg reputation` lists three kingdoms with a rivalry; killing three
+      residents took Skystfraness to Unfriendly then Hostile (the rival kingdom unmoved); a bard
+      then greeted "We know what you've done" and offered only news, directions and farewell.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

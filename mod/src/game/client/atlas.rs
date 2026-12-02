@@ -74,7 +74,10 @@ pub fn tick(host: &mut dyn ClientHost, now: u64) {
     if now % 20 != 9 {
         return;
     }
-    let pos = state::lock().position;
+    let (pos, reputation) = {
+        let s = state::lock();
+        (s.position, s.profile.as_ref().map(|p| p.reputation.clone()))
+    };
     let here = [pos[0].floor() as i32, pos[2].floor() as i32];
     let mut m = lock();
     let Some(atlas) = m.atlas.clone() else { return };
@@ -84,7 +87,13 @@ pub fn tick(host: &mut dyn ClientHost, now: u64) {
     let region = atlas.describe(here);
     if region != m.region {
         if !m.region.is_empty() {
-            m.banner = Some((region.clone(), now));
+            // With how the kingdom regards you, unless that's nothing in particular.
+            let standing = atlas.kingdom_id_at(here).zip(reputation.as_ref()).map(|(k, r)| r.standing(k));
+            let shown = match standing {
+                Some(s) if s != crate::rpg::faction::Standing::Neutral => format!("{region} · {}", s.name()),
+                _ => region.clone(),
+            };
+            m.banner = Some((shown, now));
         }
         m.region = region;
     }
