@@ -59,18 +59,23 @@ fn spell_row(draw: &mut dyn DrawContext, r: Rect, profile: &PlayerProfile, spell
         draw.fill(r.arr(), ROW_HOVER);
     }
     draw.fill([r.x, r.y, r.w, 1.0], 0x30FFFFFF);
-    if let Some(icon) = registry::spell_icon(spell) {
+    // Spells not yet learned stay a mystery: no icon, name or words, until a tome is read.
+    if !known {
+        draw::text_centered(draw, "?", r.x + 9.0, r.y + 7.0, TEXT_DIM);
+    } else if let Some(icon) = registry::spell_icon(spell) {
         draw.item(icon, [r.x + 1.0, r.y + 3.0], 16.0);
     }
     let color = if known { argb(0xFF, spell.school().color()) } else { TEXT_DIM };
     let title = match tier {
         Some(t) => format!("{} {}", spell.name(), tier_numeral(t)),
-        None => format!("{} (unknown)", spell.name()),
+        None => "???".to_string(),
     };
     draw::text(draw, &title, [r.x + 20.0, r.y + 3.0], color);
     let t = tier.unwrap_or(1);
-    let stats = format!("{:.0} mana · {:.0}s", spell.mana_cost(t), spell.cooldown_ticks() as f64 / 20.0);
-    draw.text(&stats, [r.x + 20.0, r.y + 12.0], 0xFF8FB4FF, false);
+    if known {
+        let stats = format!("{:.0} mana · {:.0}s", spell.mana_cost(t), spell.cooldown_ticks() as f64 / 20.0);
+        draw.text(&stats, [r.x + 20.0, r.y + 12.0], 0xFF8FB4FF, false);
+    }
     let key = spell.action_key();
     let slot = profile.bar.slots().iter().position(|s| s.as_deref() == Some(key.as_str()));
     let status = match (known, slot) {
@@ -80,7 +85,8 @@ fn spell_row(draw: &mut dyn DrawContext, r: Rect, profile: &PlayerProfile, spell
     };
     draw::text_right(draw, &status, r.right() - 2.0, r.y + 3.0, if slot.is_some() { GOLD } else { TEXT_DIM });
     let measure = |s: &str| draw.text_width(s);
-    for (i, line) in wrap(spell.description(), r.w - 22.0, measure).into_iter().take(2).enumerate() {
+    let words = if known { spell.description() } else { "Somewhere, a tome holds this spell." };
+    for (i, line) in wrap(words, r.w - 22.0, measure).into_iter().take(2).enumerate() {
         draw.text(&line, [r.x + 20.0, r.y + 21.0 + i as f32 * 8.0], if known { TEXT } else { TEXT_DIM }, false);
     }
     known.then_some(key)

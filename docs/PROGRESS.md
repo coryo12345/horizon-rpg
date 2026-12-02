@@ -453,9 +453,25 @@ balance, server guide), settlement walls and gates.
       wardens, 18 trap dispensers, 10 chests filled; a trap hit the player from the ceiling. The
       lord's rally and party scaling are unit-tested, not yet fought.
 
+- [x] **3D artifacts, the Lantern's constructs, hidden spells.** `tools/gen_models.py` builds
+      cuboid ("Blockbench-style") models and their texture atlases in code: Thunderfall (a
+      banded stone hammer, runes pulsing), the Verdant Lantern (flickering green flame), the
+      Hourglass (violet sand streaming up), Wyrmhook (bone hook on a chain), the Midas Coin (a
+      gleam sweeping its face), the Wildheart Horn (an arched horn), Dawnstring (a gold bow, its
+      sun boss glowing); the Veil stays flat. Animated textures use `.png.mcmeta`. Each item
+      definition selects on `display_context`: the flat icon in inventories, the model in hand,
+      on the ground, in frames and on stands. Artifacts lost the enchantment glint (it hid the
+      models). The Lantern's Fist is now a real fist of light (seven block displays: back of
+      the hand, four knuckles, thumb, forearm) that rises over where you aim, hangs, falls and
+      slams (14 damage, knock-up); a new Cage shuts a foe in glass for 6 s. Artifact sneak
+      powers read the live shift key (the crouch pose lagged, so a quick sneak-and-use fired the
+      wrong power). Spells and abilities not yet earned show as "?"/"???" in the spellbook,
+      loadout and character sheet. **Verified in game:** all models on stands, on the ground
+      and in first person; fist and cage on a zombie; the hidden spellbook.
+
 ### Still open
 - Fight a Great Delve's lord in game (rally at 2/3 and 1/3, party scaling).
-- From the owner's list: a main story; custom armour and weapon designs.
+- From the owner's list: a main story; new weapon types with 3D models; custom armour.
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.
 - A balance pass from real play (XP curve, quest rewards, boss health, gear values); every knob

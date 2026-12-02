@@ -135,7 +135,7 @@ impl Artifact {
         match self {
             Artifact::Thunderfall => Power { name: "Hurl", describe: "Throw it: it smites everything it passes and flies back to your hand.", cooldown_ticks: 30 },
             Artifact::Dawnstring => Power { name: "Sunfire", describe: "Its arrows burn, and strike the undead three times as hard (passive).", cooldown_ticks: 0 },
-            Artifact::VerdantLantern => Power { name: "Construct", describe: "Make a bridge of light where you look (sneak to cycle: bridge, wall, fist).", cooldown_ticks: 40 },
+            Artifact::VerdantLantern => Power { name: "Construct", describe: "Shape your will into light: a bridge, a wall, a great fist that slams down where you aim, or a cage around a foe.", cooldown_ticks: 40 },
             Artifact::Hourglass => Power { name: "Rewind", describe: "Step back to where you were three seconds ago, with the health you had then.", cooldown_ticks: 400 },
             Artifact::Wyrmhook => Power { name: "Grapple", describe: "The hook bites where you aim (up to 32 blocks) and flings you after it.", cooldown_ticks: 50 },
             Artifact::MidasCoin => Power { name: "Flip", describe: "Heads: fortune smiles (strength, speed, luck). Tails: gold hails on the foes around you.", cooldown_ticks: 600 },
@@ -149,7 +149,7 @@ impl Artifact {
         match self {
             Artifact::Thunderfall => Power { name: "Stormcall", describe: "Raise it high: lightning strikes every foe around you.", cooldown_ticks: 400 },
             Artifact::Dawnstring => Power { name: "Sunfall", describe: "A column of sunlight falls where you aim, searing all foes in it.", cooldown_ticks: 600 },
-            Artifact::VerdantLantern => Power { name: "Shape", describe: "Choose the next construct: bridge, wall or fist.", cooldown_ticks: 0 },
+            Artifact::VerdantLantern => Power { name: "Shape", describe: "Choose the next construct: bridge, wall, fist or cage.", cooldown_ticks: 0 },
             Artifact::Hourglass => Power { name: "Stillness", describe: "Foes around you freeze in time for a few seconds.", cooldown_ticks: 900 },
             Artifact::Wyrmhook => Power { name: "Reel", describe: "Hook the foe you aim at and drag it to your feet.", cooldown_ticks: 120 },
             Artifact::MidasCoin => Power { name: "Golden Touch", describe: "The foe you aim at turns to gold for a while: frozen, and worth a fortune if it dies so.", cooldown_ticks: 900 },
@@ -179,16 +179,20 @@ impl Artifact {
 pub enum Construct {
     Bridge,
     Wall,
+    /// A giant fist of light that rises over where you aim and slams down.
     Fist,
+    /// A cage of light around the foe you aim at.
+    Cage,
 }
 
 impl Construct {
-    pub const ALL: [Construct; 3] = [Construct::Bridge, Construct::Wall, Construct::Fist];
+    pub const ALL: [Construct; 4] = [Construct::Bridge, Construct::Wall, Construct::Fist, Construct::Cage];
     pub const fn name(self) -> &'static str {
         match self {
             Construct::Bridge => "Bridge",
             Construct::Wall => "Wall",
             Construct::Fist => "Fist",
+            Construct::Cage => "Cage",
         }
     }
     pub fn next(self) -> Construct {
@@ -242,6 +246,11 @@ pub fn construct_blocks(c: Construct, dir: [i32; 2]) -> Vec<[i32; 3]> {
             .flat_map(|w| (0..3).map(move |h| [dir[0] * 3 + side[0] * w, h, dir[1] * 3 + side[1] * w]))
             .collect(),
         Construct::Fist => Vec::new(),
+        // Around a foe's feet: three high, a block of room inside (two tall), a lid on top.
+        Construct::Cage => (-1..=1)
+            .flat_map(|dx| (-1..=1).flat_map(move |dz| (0..=2).map(move |dy| [dx, dy, dz])))
+            .filter(|[dx, dy, dz]| !(*dx == 0 && *dz == 0 && *dy < 2))
+            .collect(),
     }
 }
 
@@ -401,7 +410,10 @@ mod tests {
         let wall = construct_blocks(Construct::Wall, [0, 1]);
         assert_eq!(wall.len(), 15);
         assert!(wall.iter().all(|b| b[2] == 3));
-        assert_eq!(Construct::Fist.next(), Construct::Bridge);
+        assert_eq!(Construct::Cage.next(), Construct::Bridge);
+        let cage = construct_blocks(Construct::Cage, [1, 0]);
+        assert_eq!(cage.len(), 25);
+        assert!(!cage.contains(&[0, 0, 0]) && !cage.contains(&[0, 1, 0]) && cage.contains(&[0, 2, 0]));
         let mut e = Echoes::default();
         for t in 0..200 {
             e.mark(t * 10, [t as f64, 64.0, 0.0], 20.0 - t as f32 * 0.05);

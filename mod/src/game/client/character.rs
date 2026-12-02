@@ -118,11 +118,14 @@ fn detail(
             if unlocked && row.contains(mouse) {
                 draw.fill(row.arr(), ROW_HOVER);
             }
-            if let Some(icon) = registry::ability_icon(ability) {
+            // Abilities not yet earned stay a surprise: no icon or name, only when they come.
+            if !unlocked {
+                draw::text_centered(draw, "?", row.x + 9.0, row.y + 5.0, TEXT_DIM);
+            } else if let Some(icon) = registry::ability_icon(ability) {
                 draw.item(icon, [row.x + 1.0, row.y + 1.0], 16.0);
             }
             let name_color = if unlocked { TEXT } else { TEXT_DIM };
-            draw::text(draw, ability.name(), [row.x + 20.0, row.y + 1.0], name_color);
+            draw::text(draw, if unlocked { ability.name() } else { "???" }, [row.x + 20.0, row.y + 1.0], name_color);
             let slot = profile.bar.slots().iter().position(|s| s.as_deref() == Some(ability.key()));
             let status = match (unlocked, slot) {
                 (false, _) => format!("Unlocks at Lv {}", ability.unlock_level()),
@@ -135,7 +138,9 @@ fn detail(
             if ability.duration_ticks(level) > 0 {
                 facts = format!("{:.0}s · {facts}", ability.duration_ticks(level) as f64 / 20.0);
             }
-            draw.text(&facts, [row.x + 20.0, row.y + 10.0], 0xFF7A7464, false);
+            if unlocked {
+                draw.text(&facts, [row.x + 20.0, row.y + 10.0], 0xFF7A7464, false);
+            }
             if unlocked {
                 hits.push((row, ability.key().to_string()));
             }

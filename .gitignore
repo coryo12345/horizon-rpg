@@ -27,3 +27,4 @@ rustc-ice-*.txt
 # Horizon mod SDK (local only, never committed)
 /mod/.horizon
 /.horizon
+__pycache__/

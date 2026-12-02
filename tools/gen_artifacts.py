@@ -274,8 +274,10 @@ def main():
         ("veil", veil, "minecraft:item/generated"),
     ):
         draw().save(TEX / f"{name}.png")
-        write_json(ASSETS / "models" / "item" / f"{name}.json", {"parent": parent, "textures": {"layer0": f"rpg:item/{name}"}})
-        write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"rpg:item/{name}"}})
+        # The flat icon: shown in inventories. Artifacts with a 3D model (tools/gen_models.py,
+        # which runs this first) show it everywhere else.
+        write_json(ASSETS / "models" / "item" / f"{name}_icon.json", {"parent": parent, "textures": {"layer0": f"rpg:item/{name}"}})
+        write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"rpg:item/{name}_icon"}})
     # A preview sheet, eight times size, for checking by eye (not shipped).
     names = ("thunderfall", "dawnstring", "verdant_lantern", "hourglass", "wyrmhook", "midas_coin", "wildheart_horn", "veil")
     sheet = Image.new("RGBA", (128 * 4, 128 * 2), (40, 40, 48, 255))

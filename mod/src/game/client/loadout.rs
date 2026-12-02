@@ -84,11 +84,11 @@ pub fn render(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]
             };
             draw.fill(r.arr(), bg);
             draw::border(draw, r, if on_bar { 0xFFB89B5E } else { 0xFF3A3328 });
-            if let Some(icon) = registry::action_icon(*a) {
-                draw.item(icon, [r.x + 1.0, r.y + 1.0], 16.0);
-            }
+            // Not yet earned: a question mark, not a spoiler.
             if !ok {
-                draw.fill(r.inset(1.0).arr(), 0xA0101010);
+                draw::text_centered(draw, "?", r.x + r.w / 2.0, r.y + 5.0, TEXT_DIM);
+            } else if let Some(icon) = registry::action_icon(*a) {
+                draw.item(icon, [r.x + 1.0, r.y + 1.0], 16.0);
             }
             if r.contains(mouse) {
                 hovered = Some(*a);
@@ -106,10 +106,11 @@ pub fn render(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]
             Action::Ability(ab) => argb(0xFF, ab.skill().color()),
             Action::Spell(sp) => argb(0xFF, sp.school().color()),
         };
-        draw::text(draw, a.name(), [d.x, d.y + 1.0], if ok { color } else { TEXT_DIM });
+        draw::text(draw, if ok { a.name() } else { "???" }, [d.x, d.y + 1.0], if ok { color } else { TEXT_DIM });
         let right = if ok { a.stats(&profile) } else { a.requirement() };
         draw::text_right(draw, &right, d.right(), d.y + 1.0, if ok { 0xFF8FB4FF } else { 0xFFB04A3A });
-        let lines = wrap(a.description(), d.w, |s: &str| draw.text_width(s));
+        let words = if ok { a.description() } else { "Not yet discovered." };
+        let lines = wrap(words, d.w, |s: &str| draw.text_width(s));
         for (i, line) in lines.iter().take(3).enumerate() {
             draw.text(line, [d.x, d.y + 12.0 + i as f32 * 9.0], TEXT, false);
         }

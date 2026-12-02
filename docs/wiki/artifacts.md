@@ -33,8 +33,8 @@ Artifacts never break, never despawn when dropped, and can't burn. Press `H` and
 
 *It burns with whatever its bearer is sure of.*
 
-- **Use · Construct**: Make a bridge of light where you look (sneak to cycle: bridge, wall, fist). (2s cooldown)
-- **Sneak + use · Shape**: Choose the next construct: bridge, wall or fist.
+- **Use · Construct**: Shape your will into light: a bridge, a wall, a great fist that slams down where you aim, or a cage around a foe. (2s cooldown)
+- **Sneak + use · Shape**: Choose the next construct: bridge, wall, fist or cage.
 - Found with: shrine trials.
 
 ### The Hourglass of Echoes

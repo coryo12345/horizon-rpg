@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "rpg:item/veil"
+    "model": "rpg:item/veil_icon"
   }
 }

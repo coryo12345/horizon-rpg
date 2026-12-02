@@ -54,6 +54,18 @@ struct State {
     charmed: HashMap<u32, (u128, u64)>,
     /// Shadow Dance steps still to take: (player, foe, tick).
     dance: Vec<(u128, u32, u64)>,
+    /// The lantern's fists in the air.
+    fists: Vec<Fist>,
+}
+
+/// A fist of light: its display parts, where it hangs and where it lands.
+struct Fist {
+    player: u128,
+    parts: Vec<u32>,
+    top: [f64; 3],
+    ground: [f64; 3],
+    tick: u32,
+    push: [f64; 2],
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -92,7 +104,6 @@ pub fn make(host: &dyn ServerHost, a: Artifact) -> Option<ItemStack> {
     let mut patch: Compound = [
         (CUSTOM_DATA.into(), Tag::Compound(data)),
         ("minecraft:unbreakable".into(), Tag::Compound(Compound::default())),
-        ("minecraft:enchantment_glint_override".into(), Tag::Byte(1)),
     ]
     .into();
     if a == Artifact::Thunderfall {
@@ -185,10 +196,16 @@ fn tell(player: PlayerRef, msg: impl Into<String>) {
 }
 
 /// Using an artifact.
-pub fn on_right_click_item(host: HostSide<'_>, event: &mut RightClickItemEvent<'_>) -> Flow {
+pub fn on_right_click_item(mut host: HostSide<'_>, event: &mut RightClickItemEvent<'_>) -> Flow {
     let click = event.click;
     let Some(a) = read(click.stack) else { return Flow::Continue };
-    let sneaking = session::lock().players.get(&click.player).is_some_and(|s| s.sneaking);
+    // The live shift key: the crouching pose the session keeps lags a tick or more behind it,
+    // so a quick sneak-and-use would otherwise use the wrong power.
+    let live = match &mut host {
+        HostSide::Server(h) => h.player(click.player).and_then(|p| p.entity().is_shift_key_down(&**h)),
+        HostSide::Client(_) => None,
+    };
+    let sneaking = live.unwrap_or_else(|| session::lock().players.get(&click.player).is_some_and(|s| s.sneaking));
     // Dawnstring draws like a bow unless its bearer means Sunfall.
     if a == Artifact::Dawnstring && !sneaking {
         return Flow::Continue;
@@ -312,27 +329,29 @@ fn construct(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
     let Some(px) = registry::particles() else { return false };
     let shape = with(|s| *s.shape.entry(ctx.player.uuid()).or_insert(Construct::Bridge));
     if shape == Construct::Fist {
-        // A giant fist of green light slams the ground ahead.
-        let [fx, _, fz] = ctx.flat_look();
-        let at = [ctx.pos[0] + fx * 3.0, ctx.pos[1], ctx.pos[2] + fz * 3.0];
-        for i in 0..6 {
-            ctx.particles_at(host, px.happy, [at[0], at[1] + 3.0 - i as f64 * 0.5, at[2]], 12, 0.7);
-        }
-        for e in around(host, ctx, at, 3.0) {
-            e.set_invulnerable_time(host, 0);
-            e.hurt(host, "minecraft:player_attack", 12.0, Some(ctx.entity), Some(ctx.entity));
-            let _ = e.set_velocity(host, [fx * 1.4, 0.7, fz * 1.4]);
-        }
-        ctx.sound(host, "minecraft:entity.iron_golem.attack", 0.8);
-        ctx.sound(host, "minecraft:block.anvil.land", 1.4);
-        return true;
+        return raise_fist(host, ctx);
     }
     let Some(dimension) = ctx.level.dimension().id(host) else { return false };
+    // A cage is built around the foe aimed at, not ahead of the bearer.
+    let (base, dir) = if shape == Construct::Cage {
+        let Some((foe, _)) = super::spells::ray(host, ctx, 20.0, px.happy) else {
+            tell(ctx.player, "The lantern finds no foe to cage.");
+            return false;
+        };
+        let Some(p) = foe.position(host) else { return false };
+        // Held still while the light closes in.
+        if let (Some(fx), Some(living)) = (registry::effects(), host.living(foe)) {
+            living.add_effect(host, &ActiveEffect::new(fx.slowness, 40, 3, false, true, true));
+        }
+        ([p[0].floor() as i32, p[1].floor() as i32, p[2].floor() as i32], [1, 0])
+    } else {
+        ([ctx.pos[0].floor() as i32, ctx.pos[1].floor() as i32, ctx.pos[2].floor() as i32], cardinal(ctx.look))
+    };
     let Some(light) = host.block_state_id("minecraft:lime_stained_glass") else { return false };
-    let base = [ctx.pos[0].floor() as i32, ctx.pos[1].floor() as i32, ctx.pos[2].floor() as i32];
-    let until = with(|s| s.tick) + CONSTRUCT_TICKS;
+    let lasts = if shape == Construct::Cage { 20 * 6 } else { CONSTRUCT_TICKS };
+    let until = with(|s| s.tick) + lasts;
     let mut placed = Vec::new();
-    for [dx, dy, dz] in construct_blocks(shape, cardinal(ctx.look)) {
+    for [dx, dy, dz] in construct_blocks(shape, dir) {
         let pos = [base[0] + dx, base[1] + dy, base[2] + dz];
         let empty = ctx.level.block_state(host, pos).and_then(|s| host.block_state_string(s)).is_some_and(|s| s.ends_with(":air") || s.contains("cave_air"));
         if empty && ctx.level.set_block(host, pos, light, BlockUpdateFlags::CLIENTS | BlockUpdateFlags::NEIGHBORS) == Ok(true) {
@@ -346,6 +365,114 @@ fn construct(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
     ctx.sound(host, "minecraft:block.amethyst_block.resonate", 1.2);
     with(|s| s.constructs.extend(placed));
     true
+}
+
+/// The lantern's fist: blocks of green light (the back of the hand, four curled fingers facing
+/// the bearer, a thumb across them, and the forearm) appear
+/// over where the bearer aims, then fall and slam down on everything beneath.
+fn raise_fist(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let Some(dimension) = ctx.level.dimension().id(host) else { return false };
+    let target = super::spells::ray_point(host, ctx, 16.0).unwrap_or_else(|| {
+        let [fx, _, fz] = ctx.flat_look();
+        [ctx.pos[0] + fx * 6.0, ctx.pos[1], ctx.pos[2] + fz * 6.0]
+    });
+    let [fx, _, fz] = ctx.flat_look();
+    let yaw = (-fx.atan2(fz)).to_degrees() as f32;
+    let top = [target[0], target[1] + 6.0, target[2]];
+    // (block, size, offset from the fist's centre)
+    // Local +z points away from the bearer, so the fingers (at -z) face them.
+    const HAND: &str = "minecraft:lime_stained_glass";
+    const FINGER: &str = "minecraft:green_stained_glass";
+    let parts: [(&str, [f32; 3], [f32; 3]); 7] = [
+        (HAND, [2.2, 1.8, 1.2], [0.0, 0.0, 0.2]),
+        (FINGER, [0.5, 0.8, 0.7], [-0.81, -0.15, -0.55]),
+        (FINGER, [0.5, 0.8, 0.7], [-0.27, -0.25, -0.6]),
+        (FINGER, [0.5, 0.8, 0.7], [0.27, -0.25, -0.6]),
+        (FINGER, [0.5, 0.8, 0.7], [0.81, -0.2, -0.55]),
+        (HAND, [1.2, 0.45, 0.5], [-0.4, 0.35, -0.95]),
+        (HAND, [1.4, 2.6, 1.1], [0.0, 2.2, 0.3]),
+    ];
+    let mut ids = Vec::new();
+    for (block, size, off) in parts {
+        let f = |v: f32| Tag::Float(v.to_bits());
+        let transformation: Compound = [
+            ("left_rotation".into(), Tag::List(vec![f(0.0), f(0.0), f(0.0), f(1.0)])),
+            ("right_rotation".into(), Tag::List(vec![f(0.0), f(0.0), f(0.0), f(1.0)])),
+            ("translation".into(), Tag::List(vec![f(off[0] - size[0] / 2.0), f(off[1] - size[1] / 2.0), f(off[2] - size[2] / 2.0)])),
+            ("scale".into(), Tag::List(size.iter().map(|v| f(*v)).collect())),
+        ]
+        .into();
+        let nbt: Compound = [
+            ("block_state".into(), Tag::Compound([("Name".into(), Tag::String(block.into()))].into())),
+            ("transformation".into(), Tag::Compound(transformation)),
+            ("teleport_duration".into(), Tag::Int(2)),
+            ("Rotation".into(), Tag::List(vec![f(yaw), f(0.0)])),
+            // No glow outline: it merges the parts into one blob and hides the fingers.
+            ("brightness".into(), Tag::Compound([("sky".into(), Tag::Int(15)), ("block".into(), Tag::Int(15))].into())),
+        ]
+        .into();
+        if let Some(id) = host.summon(&dimension, "minecraft:block_display", top, nbt) {
+            ids.push(id);
+        }
+    }
+    if ids.is_empty() {
+        return false;
+    }
+    if let Some(px) = registry::particles() {
+        ctx.particles_at(host, px.happy, top, 30, 1.2);
+    }
+    ctx.sound(host, "minecraft:block.beacon.power_select", 1.6);
+    with(|s| s.fists.push(Fist { player: ctx.player.uuid(), parts: ids, top, ground: target, tick: 0, push: [fx, fz] }));
+    true
+}
+
+/// Each tick: fists of light hang a moment, fall, slam, and fade.
+fn swing_fists(host: &mut dyn ServerHost) {
+    let fists = with(|s| std::mem::take(&mut s.fists));
+    let mut keep = Vec::new();
+    for mut f in fists {
+        f.tick += 1;
+        let fall = 6u32;
+        let (hang, gone) = (8u32, 30u32);
+        if f.tick > hang && f.tick <= hang + fall {
+            let t = (f.tick - hang) as f64 / fall as f64;
+            let y = f.top[1] + (f.ground[1] + 0.7 - f.top[1]) * t * t;
+            for id in &f.parts {
+                if let Some(e) = host.entity(*id) {
+                    let _ = e.teleport_to(host, [f.top[0], y, f.top[2]], None);
+                }
+            }
+        }
+        if f.tick == hang + fall
+            && let Some(p) = host.player(f.player)
+            && let Some(ctx) = Ctx::new(host, p)
+        {
+            for e in around(host, &ctx, f.ground, 3.2) {
+                e.set_invulnerable_time(host, 0);
+                e.hurt(host, "minecraft:player_attack", 14.0, Some(ctx.entity), Some(ctx.entity));
+                let _ = e.set_velocity(host, [f.push[0] * 0.8, 0.9, f.push[1] * 0.8]);
+            }
+            if let Some(px) = registry::particles() {
+                ctx.particles_at(host, px.happy, f.ground, 40, 2.0);
+                ctx.particles_at(host, px.cloud, f.ground, 20, 1.5);
+            }
+            ctx.level.play_sound(host, "minecraft:entity.iron_golem.attack", f.ground, SoundSource::Players, 1.2, 0.6);
+            ctx.level.play_sound(host, "minecraft:block.anvil.land", f.ground, SoundSource::Players, 0.8, 1.3);
+        }
+        if f.tick >= gone {
+            for id in &f.parts {
+                if let Some(e) = host.entity(*id) {
+                    if let (Some(pos), Some(level), Some(px)) = (e.position(host), e.level(host), registry::particles()) {
+                        level.send_particles(host, &mod_api::ParticleOptions::simple(px.happy), None, pos, [0.5, 0.5, 0.5], 0.02, 6);
+                    }
+                    e.discard(host);
+                }
+            }
+            continue;
+        }
+        keep.push(f);
+    }
+    with(|s| s.fists.extend(keep));
 }
 
 /// Back three seconds: where you stood, and as hale as you were.
@@ -680,6 +807,7 @@ pub fn on_server_tick(host: &mut dyn ServerHost) {
         s.tick
     });
     fly(host);
+    swing_fists(host);
     dance_steps(host, tick);
     if tick % 20 == 3 {
         lead_charmed(host, tick);

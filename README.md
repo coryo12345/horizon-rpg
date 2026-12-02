@@ -42,10 +42,12 @@ registry.
   whether they'll deal with you at all. `/rpg reputation`.
 * **Artifacts**: eight one-of-a-kind items, each found once per world and passed hand to hand:
   Thunderfall (a hammer you hurl and call back), Dawnstring (a sun bow that brings down
-  Sunfall), the Verdant Lantern (bridges, walls and fists of light), the Hourglass of Echoes
+  Sunfall), the Verdant Lantern (bridges, walls, cages, and a great fist of light that slams down), the Hourglass of Echoes
   (step back three seconds), Wyrmhook (a grappling hook), the Midas Coin (fortune, or a foe
   turned to gold), the Wildheart Horn (a spirit stampede, or a monster charmed to your side)
-  and the Veil of the Unseen (vanish, or dance through three foes' shadows).
+  and the Veil of the Unseen (vanish, or dance through three foes' shadows). Each has its
+  own 3D model in hand, several of them animated (pulsing runes, a flickering flame, rising
+  sand, a glinting coin).
 
 **Wiki:** [docs/wiki/index.md](docs/wiki/index.md) (or open `docs/wiki/html/index.html` in a
 browser): skills, abilities, spells, gear, items and recipes, prices, quests, the realm, delves,
