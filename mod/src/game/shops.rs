@@ -24,7 +24,7 @@ fn build(host: &mut dyn ServerHost, player: PlayerRef, entity: u32) -> Option<(S
     let view = ShopView {
         entity,
         name: npc.full_name(),
-        title: npc.profession.title(&settlement.name),
+        title: npc.title(&settlement.name),
         purse: purse_value(&carried),
         sells: shop.sells.clone(),
         buys: shop.offers_for(&held),

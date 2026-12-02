@@ -224,13 +224,37 @@ fn profession_line(p: Profession) -> &'static [&'static str] {
         Profession::Guard => &["Keep your weapons sheathed in {settlement}.", "Mind the roads. Bandits grow bold.", "Move along."],
         Profession::Scholar => &["Knowledge grows when it is shared.", "Have you read the old histories of {kingdom}?", ""],
         Profession::Lord => &["{kingdom} prospers under my watch.", "Speak, and be brief.", "The realm has need of capable hands."],
+        Profession::Child => &["", "", ""],
+        Profession::Bard => &["Care for a song? Come to the tavern tonight.", "Every road has a tale. Got one for me?", "I've a ballad for every inn in {kingdom}."],
     }
 }
+
+/// What children say, whatever their temper.
+const CHILD_OPENERS: &[&str] = &[
+    "Are you an adventurer? Have you killed a dragon?",
+    "Can I hold your sword? Just for a moment?",
+    "Mum says I'm not to talk to strangers. But you look nice.",
+    "Wanna see me jump? Watch!",
+    "I'm going to be a knight when I grow up.",
+    "Tag! You're it!",
+    "Have you ever seen a creeper? Bet you were scared.",
+];
+
+/// A child's "news".
+const CHILD_NEWS: &[&str] = &[
+    "There's a frog in the well. I named him Sir Hops.",
+    "The smith let me pump the bellows once! It was SO hot.",
+    "I found a shiny stone by the road. It's my treasure now. You can't have it.",
+    "My big brother says there's a ghost in the old ruin. I'm not scared. Much.",
+    "If you go round the plaza ten times fast you fall over. I tried.",
+    "Don't tell anyone, but I know where the innkeeper hides the honey cakes.",
+];
 
 /// The first page: a greeting, and what you can say.
 pub fn open(npc: &Npc, scene: &Scene<'_>) -> DialogueView {
     let mut rng = Rng::new(combine(npc.seed, scene.day_time / 1000));
-    let a = rng.pick(opener(npc.traits[0])).copied().unwrap_or("Hello.");
+    let a = if npc.profession == Profession::Child { CHILD_OPENERS } else { opener(npc.traits[0]) };
+    let a = rng.pick(a).copied().unwrap_or("Hello.");
     let b = rng.pick(profession_line(npc.profession)).copied().unwrap_or("");
     let text = fill(&format!("{a} {b}"), npc, scene).trim().to_string();
     view(npc, scene, text)
@@ -256,7 +280,7 @@ fn page(npc: &Npc, scene: &Scene<'_>, text: String, choices: Vec<Answer>) -> Dia
             _ => "Pilgrim".to_string(),
         }
     } else {
-        npc.profession.title(&scene.settlement.name)
+        npc.title(&scene.settlement.name)
     };
     DialogueView { entity: scene.entity, name: npc.full_name(), title, text, choices }
 }
@@ -288,6 +312,8 @@ pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
     let text = match choice {
         Choice::Farewell => return plain(None),
         Choice::Back => return plain(Some(open(npc, scene))),
+        Choice::Talk if npc.profession == Profession::Child => rng.pick(CHILD_NEWS).copied().unwrap_or("").into(),
+        Choice::Talk if npc.profession == Profession::Bard => ballad(scene, &mut rng),
         Choice::Talk => rumour(npc, scene, &mut rng),
         Choice::Directions => directions(scene),
         Choice::Work if npc.id.is_traveller() => match npc.profession {
@@ -295,6 +321,7 @@ pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
             Profession::Priest => "I walk to the shrines. The road is my prayer.".into(),
             _ => "I'm only passing through, friend. But my wares are for sale.".into(),
         },
+        Choice::Work if npc.profession == Profession::Child => "Work? I'm only little! Ask my mum.".into(),
         Choice::Work => return plain(Some(work(npc, scene))),
         Choice::Offer(i) => return plain(offer(npc, scene, i as usize)),
         Choice::Accept(i) => return accept(npc, scene, i as usize),
@@ -423,6 +450,35 @@ fn rumour(npc: &Npc, scene: &Scene<'_>, rng: &mut Rng) -> String {
     }
 }
 
+/// A bard's news is sung: a verse about a real place nearby.
+fn ballad(scene: &Scene<'_>, rng: &mut Rng) -> String {
+    let here = scene.settlement.center;
+    let mut near: Vec<_> = scene
+        .plan
+        .pois
+        .iter()
+        .filter(|p| dist(p.pos, here) < 900.0 && matches!(p.kind, PoiKind::Dungeon | PoiKind::BanditCamp | PoiKind::Ruin | PoiKind::Shrine))
+        .collect();
+    near.sort_by(|a, b| dist(a.pos, here).total_cmp(&dist(b.pos, here)));
+    near.truncate(4);
+    let kingdom = kingdom_name(scene);
+    let Some(p) = rng.pick(&near) else {
+        return format!("*strums* Oh, {kingdom} is green and {} is fair,\nand nothing much happens, and nobody cares!\n...It needs work.", scene.settlement.name);
+    };
+    let dir = compass(here, p.pos);
+    let verse = match p.kind {
+        PoiKind::Dungeon => {
+            let boss = crate::rpg::boss::Boss::of(scene.plan, p);
+            let delve = crate::rpg::world::build::dungeon::name(crate::rpg::boss::Boss::seed(scene.plan, p.id));
+            format!("Down in {delve}, where the cold torches burn,\n{} waits for the brave who never return.\nGo {dir}, bold stranger, if gold is your song,\nbut the stair down is short, and the way up is long.", boss.name)
+        }
+        PoiKind::BanditCamp => format!("Off to the {dir} where the tall grasses sway,\nthe bandits are camping and robbing all day.\nSo hide all your silver and sharpen your sword,\nfor the road is a thief, and the thief is a lord!"),
+        PoiKind::Ruin => format!("There's stone in the {dir} that was once a great hall,\nnow moss on the floor and the wind in the wall.\nThey say something's buried where no one has been,\nthe last thing it guarded, the last thing it's seen."),
+        _ => format!("Walk to the {dir} where the old shrine stands,\nlay down your burden and open your hands.\nThe pilgrims who kneel there come home with a glow,\nand the ones who don't kneel there... well, we don't know."),
+    };
+    format!("*clears throat and strums*\n{verse}")
+}
+
 fn kingdom_name(scene: &Scene<'_>) -> String {
     scene.plan.kingdom(scene.settlement.kingdom).map(|k| k.name.clone()).unwrap_or_default()
 }
@@ -512,8 +568,12 @@ mod tests {
         let have = |_: &str| 0;
         for s in plan.settlements.iter().take(6) {
             let layout = index.layout(s.id).unwrap();
-            for id in residents(&plan, layout).into_iter().take(8) {
-                let n = npc(&plan, layout, id).unwrap();
+            let people = residents(&plan, layout).into_iter().map(|id| npc(&plan, layout, id).unwrap());
+            // The first few, and every child and bard.
+            for (i, n) in people.enumerate() {
+                if i >= 8 && !matches!(n.profession, Profession::Child | Profession::Bard) {
+                    continue;
+                }
                 let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have };
                 let first = open(&n, &scene);
                 assert!(!first.text.is_empty() && !first.text.contains('{'), "{}", first.text);

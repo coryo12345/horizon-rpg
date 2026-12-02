@@ -91,3 +91,13 @@ Coins priced from the work (more in towns and capitals, less from greedy givers,
 - Deliver a letter to someone in another settlement (22%)
 - Visit a watchtower or ruin (11%)
 
+### Child
+
+
+### Bard
+
+- Visit a ruin or delve or shrine or watchtower (45%)
+- Bring items: string, feathers, honey bottles, paper (23%)
+- Deliver a letter to someone in another settlement (23%)
+- Slay a delve's boss (9%)
+

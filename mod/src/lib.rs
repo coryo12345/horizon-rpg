@@ -8,7 +8,7 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
-    EffectApplicable, EntityInteractSpecificEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
+    EffectApplicable, EntityInteractSpecificEvent, PlayLevelSoundAtPositionEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
     ClientHost, ClientTickPostEvent, GuiRenderPostEvent, HostSide, LevelTickPostEvent, LivingDropsEvent, RightClickItemEvent, RightClickBlockEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenMouseDraggedPostEvent, ScreenRenderPostEvent,
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
@@ -93,6 +93,11 @@ impl Hooks for Mod {
         game::delves::on_server_stopped();
         game::trials::on_server_stopped();
         game::pulses::on_server_stopped();
+    }
+
+    fn play_level_sound_at_position(&self, _host: HostSide<'_>, event: &mut PlayLevelSoundAtPositionEvent<'_>) -> Flow {
+        game::npc::on_sound(event);
+        Flow::Continue
     }
 
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {

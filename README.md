@@ -19,9 +19,11 @@ registry.
 * **A generated realm**: every new world gets 3–5 kingdoms with their own languages, capitals,
   towns, villages and hamlets built from composed buildings, joined by roads with inns,
   waystones, watchtowers, shrines, ruins and bandit camps along the way.
-* **NPCs**: every building has residents with names, professions, traits, daily routines and
-  their own look; they talk (rumours about real places, directions), stop and face you while
-  you talk, and merchants, wardens and pilgrims travel the roads.
+* **NPCs**: every building has residents (families with children, bards who play the tavern of
+  an evening) with English names, professions and trades, traits, daily routines and their
+  own look (height, hair, beards, hats, dresses, what they carry); they talk (rumours about
+  real places, directions), stop and face you while you talk, and merchants, wardens and
+  pilgrims travel the roads.
 * **Quests**: generated daily by each resident from their profession: gather, hunt, clear a
   bandit camp, deliver a letter to another town, explore, slay a delve's boss, practise a
   skill. Journal (`J`) and an on-screen tracker.

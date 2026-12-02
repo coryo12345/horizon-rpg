@@ -110,6 +110,14 @@ pub fn templates(p: Profession) -> &'static [(Template, f64)] {
             (Deliver, 2.0),
             (Explore(&[PoiKind::Watchtower, PoiKind::Ruin]), 1.0),
         ],
+        // Children don't hand out errands.
+        Profession::Child => &[],
+        Profession::Bard => &[
+            (Explore(&[PoiKind::Ruin, PoiKind::Dungeon, PoiKind::Shrine, PoiKind::Watchtower]), 3.0),
+            (Gather(&["minecraft:string", "minecraft:feather", "minecraft:honey_bottle", "minecraft:paper"]), 1.5),
+            (Deliver, 1.5),
+            (Slay, 0.6),
+        ],
         Profession::Townsfolk => &[
             (Gather(&["minecraft:oak_log", "minecraft:cobblestone", "minecraft:white_wool", "minecraft:cod", "minecraft:torch", "minecraft:apple", "minecraft:clay_ball", "minecraft:glass", "minecraft:stick"]), 3.0),
             (Deliver, 2.5),

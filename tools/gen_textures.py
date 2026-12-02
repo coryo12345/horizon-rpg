@@ -227,21 +227,37 @@ def noise_tex(base, spread, seed, pattern=None):
 
 
 def face(variant):
-    """An 8x8 face in the top-left of a 16x16 near-white texture (tinted by skin tone)."""
+    """An 8x8 face in the top-left of a 16x16 near-white texture (tinted by skin tone).
+
+    0-3: plain faces; 4-5: lashes and rosy lips; 6: freckles; 7: lined with age."""
     img = noise_tex(236, 6, 100 + variant)
     px = img.load()
-    pupils = [(40, 30, 24), (30, 50, 90), (40, 70, 40), (20, 20, 20)][variant]
+    pupils = [(40, 30, 24), (30, 50, 90), (40, 70, 40), (20, 20, 20), (60, 40, 30), (30, 60, 80), (50, 35, 25), (45, 45, 50)][variant]
     brow = (90, 80, 70)
     # Eyes on row 4 (of 8), mouth on row 6.
     for x in (1, 2, 5, 6):
         px[x, 4] = (250, 250, 250, 255)
-    for x in ((2, 5), (1, 6), (2, 5), (2, 5))[variant]:
+    for x in ((2, 5), (1, 6), (2, 5), (2, 5), (2, 5), (1, 6), (2, 5), (2, 5))[variant]:
         px[x, 4] = (*pupils, 255)
-    if variant in (1, 3):
+    if variant in (1, 3, 6, 7):
         for x in (1, 2, 5, 6):
             px[x, 3] = (*brow, 255)
-    mouth = (170, 110, 100)
-    for x in ((3, 4), (3, 4), (2, 3, 4, 5), (3, 4))[variant]:
+    if variant in (4, 5):
+        # Lashes at the outer corners.
+        for x in (0, 7):
+            px[x, 4] = (40, 30, 30, 255)
+        for x in (1, 6):
+            px[x, 3] = (40, 30, 30, 255)
+    if variant == 6:
+        for x, y in ((1, 5), (2, 6), (5, 5), (6, 6), (6, 5)):
+            px[x, y] = (200, 150, 120, 255)
+    if variant == 7:
+        for x in (0, 7):
+            px[x, 5] = (200, 185, 175, 255)
+        for x in (2, 3, 4, 5):
+            px[x, 2] = (210, 195, 185, 255)
+    mouth = (190, 90, 95) if variant in (4, 5) else (170, 110, 100)
+    for x in ((3, 4), (3, 4), (2, 3, 4, 5), (3, 4), (3, 4), (2, 3, 4, 5), (3, 4), (3, 4))[variant]:
         px[x, 6] = (*mouth, 255)
     px[3, 5] = (215, 200, 190, 255)
     px[4, 5] = (215, 200, 190, 255)
@@ -277,7 +293,7 @@ def main():
             v = rr.randint(-8, 8)
             lp[x, y] = (88 + v, 58 + v, 36 + v, 255)
     leather.save(ent / "npc_leather.png")
-    for v in range(4):
+    for v in range(8):
         face(v).save(ent / f"npc_face_{v}.png")
     print(f"wrote {len(SCHOOLS)} tomes, {len(COINS)} coins, a wand, a staff and NPC skin parts to {out.parent}")
 

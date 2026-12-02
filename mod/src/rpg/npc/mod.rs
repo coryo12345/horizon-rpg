@@ -2,6 +2,8 @@
 //! plan and their [`NpcId`] (settlement, plot, slot), so an NPC entity saves only its id.
 pub mod dialogue;
 pub mod look;
+pub mod music;
+pub mod names;
 pub mod schedule;
 pub mod travel;
 
@@ -12,6 +14,7 @@ use crate::rpg::world::WorldPlan;
 use crate::rpg::world::build::buildings::Function;
 use crate::rpg::world::settlement::{Layout, Plot};
 use crate::rpg::world::{SettlementKind, plan::dist};
+pub use names::Sex;
 
 /// A resident's identity: the plot they live on and which of its residents they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -72,10 +75,14 @@ pub enum Profession {
     Guard,
     Scholar,
     Lord,
+    /// A household's youngest: plays in the plaza by day.
+    Child,
+    /// Plays in the tavern of an evening and busks in the plaza by day.
+    Bard,
 }
 
 impl Profession {
-    pub const ALL: [Profession; 10] = [
+    pub const ALL: [Profession; 12] = [
         Profession::Townsfolk,
         Profession::Farmer,
         Profession::Blacksmith,
@@ -86,6 +93,8 @@ impl Profession {
         Profession::Guard,
         Profession::Scholar,
         Profession::Lord,
+        Profession::Child,
+        Profession::Bard,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -100,6 +109,8 @@ impl Profession {
             Profession::Guard => "guard",
             Profession::Scholar => "scholar",
             Profession::Lord => "lord",
+            Profession::Child => "child",
+            Profession::Bard => "bard",
         }
     }
 
@@ -109,6 +120,7 @@ impl Profession {
             Profession::Townsfolk => format!("of {settlement}"),
             Profession::Lord => format!("Steward of {settlement}"),
             Profession::Innkeeper => "Innkeeper".into(),
+            Profession::Child => format!("a child of {settlement}"),
             p => {
                 let n = p.name();
                 let mut c = n.chars();
@@ -159,7 +171,10 @@ pub struct Npc {
     pub id: NpcId,
     pub name: String,
     pub family: String,
+    pub sex: Sex,
     pub profession: Profession,
+    /// What townsfolk do for a living ("Weaver"), shown under their name.
+    pub occupation: Option<&'static str>,
     pub traits: [Trait; 2],
     /// The plot they sleep in.
     pub home: u16,
@@ -172,7 +187,19 @@ pub struct Npc {
 
 impl Npc {
     pub fn full_name(&self) -> String {
-        format!("{} {}", self.name, self.family)
+        match (self.profession, self.sex) {
+            (Profession::Lord, Sex::Male) => format!("Lord {} {}", self.name, self.family),
+            (Profession::Lord, Sex::Female) => format!("Lady {} {}", self.name, self.family),
+            _ => format!("{} {}", self.name, self.family),
+        }
+    }
+
+    /// The line under their name: what they do, and where.
+    pub fn title(&self, settlement: &str) -> String {
+        match (self.profession, self.occupation) {
+            (Profession::Townsfolk, Some(o)) => format!("{o} of {settlement}"),
+            (p, _) => p.title(settlement),
+        }
     }
 
     pub fn has(&self, t: Trait) -> bool {
@@ -188,9 +215,14 @@ pub fn residents_of(plot: &Plot, kind: SettlementKind) -> Vec<Profession> {
         Function::House => {
             let n = rng.range_usize(1, 3);
             let first = if matches!(kind, SettlementKind::Village | SettlementKind::Hamlet) { Profession::Farmer } else { Profession::Townsfolk };
-            (0..n).map(|i| if i == 0 { first } else { Profession::Townsfolk }).collect()
+            let mut out: Vec<Profession> = (0..n).map(|i| if i == 0 { first } else { Profession::Townsfolk }).collect();
+            // Families with two grown-ups often have a child.
+            if n >= 2 && rng.chance(0.55) {
+                out.push(Profession::Child);
+            }
+            out
         }
-        Function::Tavern => vec![Profession::Innkeeper, Profession::Townsfolk],
+        Function::Tavern => vec![Profession::Innkeeper, if rng.chance(0.65) { Profession::Bard } else { Profession::Townsfolk }],
         Function::Smithy => vec![Profession::Blacksmith],
         Function::Temple => vec![Profession::Priest],
         Function::Shop => vec![Profession::Merchant],
@@ -243,15 +275,20 @@ pub fn traveller(plan: &WorldPlan, id: NpcId) -> Option<Npc> {
     let k = plan.kingdom(from.kingdom)?;
     let seed = combine(plan.seed, hash_str(&format!("traveller/{}/{}", id.plot, id.slot)));
     let mut rng = Rng::new(seed);
-    let lang = k.language();
-    let family = lang.family_name(&mut rng);
-    let name = lang.person_name(&mut rng);
+    let profession = traveller_profession(id.slot);
+    let sex = Sex::roll(&mut rng);
+    let trade = match profession {
+        Profession::Merchant => Function::Shop,
+        Profession::Guard => Function::Barracks,
+        _ => Function::Temple,
+    };
+    let family = names::family(trade, &mut rng);
+    let name = names::given(sex, &mut rng);
     let first = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Kind);
     let mut second = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Curious);
     if second == first {
         second = Trait::ALL[(Trait::ALL.iter().position(|t| *t == first).unwrap_or(0) + 3) % Trait::ALL.len()];
     }
-    let profession = traveller_profession(id.slot);
     let tags = vec![
         format!("profession:{}", profession.name()),
         "place:road".to_string(),
@@ -259,7 +296,7 @@ pub fn traveller(plan: &WorldPlan, id: NpcId) -> Option<Npc> {
         format!("trait:{}", first.name()),
         format!("trait:{}", second.name()),
     ];
-    Some(Npc { id, name, family, profession, traits: [first, second], home: 0, work: None, seed, tags })
+    Some(Npc { id, name, family, sex, profession, occupation: None, traits: [first, second], home: 0, work: None, seed, tags })
 }
 
 /// A resident, in full.
@@ -278,17 +315,25 @@ pub fn npc(plan: &WorldPlan, layout: &Layout, id: NpcId) -> Option<Npc> {
     let home_at = post(layout, id)?;
     let seed = combine(plan.seed, hash_str(&format!("npc/{}/{}/{}", id.settlement, id.plot, id.slot)));
     let mut rng = Rng::new(seed);
-    let lang = k.language();
-    // A household shares a family name.
-    let family = lang.family_name(&mut Rng::new(combine(plan.seed, hash_str(&format!("family/{}/{}", id.settlement, id.plot)))));
-    let name = lang.person_name(&mut rng);
+    // A household shares a family name: in the kingdom's tongue for the lord's, otherwise
+    // plain English, often from what the household does.
+    let mut family_rng = Rng::new(combine(plan.seed, hash_str(&format!("family/{}/{}", id.settlement, id.plot))));
+    let building = if id.is_gate_guard() { Function::Barracks } else { layout.plots.get(id.plot as usize)?.spec.function };
+    let family = match building {
+        Function::Keep => k.language().family_name(&mut family_rng),
+        Function::House if matches!(s.kind, SettlementKind::Village | SettlementKind::Hamlet) => names::family(Function::Farm, &mut family_rng),
+        f => names::family(f, &mut family_rng),
+    };
+    let sex = Sex::roll(&mut rng);
+    let name = if profession == Profession::Lord { k.language().person_name(&mut rng) } else { names::given(sex, &mut rng) };
+    let occupation = (profession == Profession::Townsfolk).then(|| names::occupation(sex, &mut rng));
     let first = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Kind);
     let mut second = *rng.pick(&Trait::ALL).unwrap_or(&Trait::Curious);
     if second == first {
         second = Trait::ALL[(Trait::ALL.iter().position(|t| *t == first).unwrap_or(0) + 3) % Trait::ALL.len()];
     }
     let work = match profession {
-        Profession::Townsfolk => None,
+        Profession::Townsfolk | Profession::Child => None,
         // Farmers work the nearest farm, if the place has one.
         Profession::Farmer => layout
             .plots
@@ -305,7 +350,7 @@ pub fn npc(plan: &WorldPlan, layout: &Layout, id: NpcId) -> Option<Npc> {
         format!("trait:{}", first.name()),
         format!("trait:{}", second.name()),
     ];
-    Some(Npc { id, name, family, profession, traits: [first, second], home: id.plot, work, seed, tags })
+    Some(Npc { id, name, family, sex, profession, occupation, traits: [first, second], home: id.plot, work, seed, tags })
 }
 
 #[cfg(test)]
@@ -329,7 +374,7 @@ mod tests {
                 assert_eq!(n, npc(&plan, layout, *id).unwrap(), "deterministic");
                 assert!(!n.name.is_empty() && !n.family.is_empty());
                 assert_ne!(n.traits[0], n.traits[1]);
-                if n.profession != Profession::Townsfolk && n.profession != Profession::Farmer {
+                if !matches!(n.profession, Profession::Townsfolk | Profession::Farmer | Profession::Child) {
                     assert_eq!(n.work, Some(n.home));
                 }
             }

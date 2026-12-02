@@ -46,6 +46,7 @@ pub struct Particles {
     pub explosion: ParticleKey,
     pub lava: ParticleKey,
     pub large_smoke: ParticleKey,
+    pub note: ParticleKey,
 }
 
 struct Keys {
@@ -110,6 +111,7 @@ pub fn register(r: &mut dyn Registrar) {
         explosion: r.particle_key("minecraft:explosion"),
         lava: r.particle_key("minecraft:lava"),
         large_smoke: r.particle_key("minecraft:large_smoke"),
+        note: r.particle_key("minecraft:note"),
     };
     let spell_icons = Spell::ALL.iter().map(|s| r.item_key(s.icon_item())).collect();
     let tomes = School::ALL.iter().map(|s| r.item_key(&s.tome_item())).collect();

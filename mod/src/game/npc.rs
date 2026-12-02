@@ -14,7 +14,7 @@ use super::shops;
 use super::text;
 use super::worldgen::{Realm, realm_for};
 use crate::rpg::npc::dialogue::{self, Choice, Effect, Reply, Scene};
-use crate::rpg::npc::{self as core, NpcId, schedule};
+use crate::rpg::npc::{self as core, NpcId, Profession, music, schedule};
 use crate::rpg::world::plan::dist;
 use mod_api::{
     BlockUpdateFlags, MobRef, Compound, EffectApplicable, EntityInteractSpecificEvent, EntityJoinLevelEvent, EntityPart, Flow, Goal, GoalContext,
@@ -62,6 +62,8 @@ struct World {
     deaths: Vec<u32>,
     /// Doors the director opened for NPCs (lower half), to close again.
     open_doors: Vec<[i32; 3]>,
+    /// Notes bards are about to play: when (director clock), where, and what.
+    notes: Vec<(u64, [f64; 3], music::Note)>,
 }
 
 static WORLD: Mutex<Option<World>> = Mutex::new(None);
@@ -298,6 +300,7 @@ pub fn on_level_tick(host: &mut dyn ServerHost, level: LevelRef) {
         return;
     }
     let tick = TICKS.fetch_add(1, Ordering::Relaxed);
+    play_notes(host, level, tick);
     if tick % 20 != 0 {
         return;
     }
@@ -325,6 +328,72 @@ pub fn on_level_tick(host: &mut dyn ServerHost, level: LevelRef) {
     }
     if tick % 200 == 100 {
         send_travellers(host, level, &realm);
+    }
+    queue_music(host, &realm, day_time, tick);
+}
+
+/// Whether a resident is a bard (cheaply: from their plot, without building the whole person).
+fn is_bard(realm: &Realm, id: NpcId) -> bool {
+    if id.is_traveller() || id.is_gate_guard() {
+        return false;
+    }
+    let (Some(layout), Some(s)) = (realm.index.layout(id.settlement), realm.plan.settlement(id.settlement)) else { return false };
+    layout.plots.get(id.plot as usize).and_then(|p| core::residents_of(p, s.kind).get(id.slot as usize).copied()) == Some(Profession::Bard)
+}
+
+/// Bards who have reached their spot (the tavern of an evening, the plaza by day) play the
+/// next second of their song, if anyone is near enough to hear it.
+fn queue_music(host: &mut dyn ServerHost, realm: &Realm, day_time: u64, tick: u64) {
+    let playing = matches!(schedule::activity(day_time), schedule::Activity::Work | schedule::Activity::Evening);
+    if !playing {
+        return;
+    }
+    let bards: Vec<(u32, NpcId, Option<[f64; 3]>)> = with(|w| {
+        w.brains.iter().filter(|(_, b)| b.listener.is_none()).map(|(e, b)| (*e, b.id, b.target.map(|t| t.0))).collect()
+    });
+    let players: Vec<[f64; 3]> = host.players().server_players().into_iter().filter_map(|p| p.entity().position(host)).collect();
+    let mut notes = Vec::new();
+    for (entity, id, target) in bards {
+        if !is_bard(realm, id) {
+            continue;
+        }
+        let (Some(pos), Some(target)) = (host.entity(entity).and_then(|e| e.position(host)), target) else { continue };
+        let arrived = (pos[0] - target[0]).powi(2) + (pos[2] - target[2]).powi(2) <= 5.0 * 5.0;
+        let heard = players.iter().any(|p| (p[0] - pos[0]).powi(2) + (p[1] - pos[1]).powi(2) + (p[2] - pos[2]).powi(2) < 40.0 * 40.0);
+        if !arrived || !heard {
+            continue;
+        }
+        let seed = crate::rpg::util::hash::combine(id.settlement as u64, ((id.plot as u64) << 8) | id.slot as u64);
+        for n in music::notes(seed, tick, tick + 20) {
+            notes.push((n.tick, [pos[0], pos[1] + 1.2, pos[2]], n));
+        }
+    }
+    if !notes.is_empty() {
+        with(|w| w.notes.extend(notes));
+    }
+}
+
+/// Plays the notes that are due.
+fn play_notes(host: &mut dyn ServerHost, level: LevelRef, tick: u64) {
+    let due: Vec<([f64; 3], music::Note)> = with(|w| {
+        if w.notes.is_empty() {
+            return Vec::new();
+        }
+        let (now, later): (Vec<_>, Vec<_>) = w.notes.drain(..).partition(|(t, _, _)| *t <= tick);
+        w.notes = later;
+        now.into_iter().map(|(_, at, n)| (at, n)).collect()
+    });
+    let note = super::registry::particles().map(|p| p.note);
+    for (at, n) in due {
+        let volume = if n.instrument == music::Instrument::Bass { 0.5 } else { 0.8 };
+        level.play_sound(host, n.instrument.sound(), at, mod_api::SoundSource::Records, volume, n.pitch());
+        if let Some(key) = note
+            && n.instrument != music::Instrument::Bass
+        {
+            // The note particle's colour comes from its x speed (key / 24), as a note block's does.
+            let opts = mod_api::ParticleOptions::simple(key);
+            level.send_particles(host, &opts, None, [at[0], at[1] + 0.9, at[2]], [n.key as f64 / 24.0, 0.0, 0.0], 1.0, 0);
+        }
     }
 }
 
@@ -366,15 +435,21 @@ fn identify_joined(host: &mut dyn ServerHost) {
                 }
             }
             Ok(Some(StoredNpc { id: Some(id), look })) => {
-                let_through_doors(host, entity);
-                if look.is_none() {
-                    // Moved in before residents had looks: give them one now.
-                    if let Some(realm) = host.entity(entity).and_then(|_| current_realm(host))
-                        && let Some((n, _)) = person(&realm, id, [0, 0])
-                    {
-                        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&n)) });
+                // Who they are is derived, and may have changed since they were saved (new
+                // looks, names): bring the body up to date.
+                if let Some(realm) = host.entity(entity).and_then(|_| current_realm(host))
+                    && let Some((n, _)) = person(&realm, id, [0, 0])
+                {
+                    let fresh = crate::rpg::npc::look::of(&n);
+                    if look != Some(fresh) {
+                        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(fresh) });
+                        if let Some(e) = host.entity(entity) {
+                            let color = if id.is_traveller() { 0xE8E2D0 } else { 0xFFFFFF };
+                            let _ = e.set_custom_name(host, Some(text::colored(n.full_name(), color)));
+                        }
                     }
                 }
+                ready_body(host, entity);
                 with(|w| {
                     w.brains.entry(entity).or_insert(Brain { id, target: None, listener: None, travel: None, last: None });
                 })
@@ -528,11 +603,12 @@ fn send_travellers(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm) {
         let Some(npc) = core::traveller(&realm.plan, id) else { continue };
         let pos = [at[0] as f64 + 0.5, y as f64, at[1] as f64 + 0.5];
         let Some(entity) = host.summon(OVERWORLD, KIND, pos, Compound::default()) else { continue };
-        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&npc)) });
+        let look = crate::rpg::npc::look::of(&npc);
+        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(look) });
         if let Some(e) = host.entity(entity) {
             let _ = e.set_custom_name(host, Some(text::colored(npc.full_name(), 0xE8E2D0)));
         }
-        let_through_doors(host, entity);
+        ready_body(host, entity);
         with(|w| {
             w.brains.insert(entity, Brain { id, target: None, listener: None, travel: Some((start.road, start.forward)), last: None });
         });
@@ -613,13 +689,14 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
         let pos = [front[0] as f64 + 0.5, y as f64, front[1] as f64 + 0.5];
         let nbt: Compound = [("PersistenceRequired".into(), Tag::Byte(1))].into();
         let Some(entity) = host.summon(OVERWORLD, KIND, pos, nbt) else { continue };
-        if let Err(e) = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(crate::rpg::npc::look::of(&npc)) }) {
+        let look = crate::rpg::npc::look::of(&npc);
+        if let Err(e) = NPC.set(host, Holder::Entity(entity), StoredNpc { id: Some(id), look: Some(look) }) {
             rpg_warn!("could not tag an npc: {e:?}");
         }
         if let Some(e) = host.entity(entity) {
             let _ = e.set_custom_name(host, Some(text::colored(npc.full_name(), 0xFFFFFF)));
         }
-        let_through_doors(host, entity);
+        ready_body(host, entity);
         with(|w| {
             w.brains.insert(entity, Brain { id, target: None, listener: None, travel: None, last: None });
             w.dead.remove(&id);
@@ -634,10 +711,44 @@ fn move_in(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm, day_time: 
     }
 }
 
-/// Lets an NPC's paths go through doors (the director swings them open).
-fn let_through_doors(host: &mut dyn ServerHost, entity: u32) {
-    if let Some(e) = host.entity(entity) {
-        let _ = MobRef::new(e).set_can_open_doors(host, true);
+/// Readies an NPC's body: lets its paths go through doors (the director swings them open),
+/// and takes away the trader's habit of drinking invisibility at night (and any it already drank).
+/// (Children are drawn small by the client; the body itself keeps the trader's size.)
+fn ready_body(host: &mut dyn ServerHost, entity: u32) {
+    let Some(e) = host.entity(entity) else { return };
+    let mob = MobRef::new(e);
+    let _ = mob.set_can_open_doors(host, true);
+    let habits: Vec<&'static str> =
+        mob.goals(host).unwrap_or_default().into_iter().map(|g| g.id).filter(|id| TRADER_HABITS.iter().any(|h| id.contains(h))).collect();
+    for id in habits {
+        let _ = mob.remove_goal(host, id);
+    }
+    if let (Some(fx), Some(living)) = (super::registry::effects(), host.living(e)) {
+        living.remove_effect(host, fx.invisibility);
+    }
+}
+
+/// Goals of the wandering trader body NPCs don't want (as `MobRef::goals` names them): drinking
+/// potions and milk (the invisibility at night), its trading screen, and its wandering off.
+const TRADER_HABITS: [&str; 4] = ["DrinkItem", "TradeWithPlayer", "LookAtTradingPlayer", "WanderToPosition"];
+
+/// NPC sounds: the trader body's mumbling is cut to a murmur now and then, its potion
+/// drinking and vanishing never heard, and its hurt and death cries left alone.
+pub fn on_sound(event: &mut mod_api::PlayLevelSoundAtPositionEvent<'_>) {
+    let id = event.sound.to_string();
+    let Some(what) = id.strip_prefix("minecraft:entity.wandering_trader.") else { return };
+    match what {
+        "ambient" => {
+            // One in six, softly.
+            let roll = (event.position[0].to_bits() ^ event.position[2].to_bits().rotate_left(17)) % 6;
+            if roll != 0 {
+                event.cancelled = true;
+            } else {
+                event.volume *= 0.45;
+            }
+        }
+        "hurt" | "death" => {}
+        _ => event.cancelled = true,
     }
 }
 
@@ -695,6 +806,43 @@ fn work_doors(host: &mut dyn ServerHost, level: LevelRef, realm: &Realm) {
     for lower in to_close {
         swing(host, level, lower, false);
     }
+}
+
+/// `/rpg lineup` (op): still copies of the nearest settlement's residents in a row before the
+/// player, facing them, to see how people look. Nameless and without a routine: `/kill
+/// @e[type=rpg:npc,tag=rpg_lineup]` clears them.
+pub fn lineup(host: &mut dyn ServerHost, player: PlayerRef) -> Vec<mod_api::Text> {
+    let Some(me) = player.entity().position(host) else { return Vec::new() };
+    let Some(realm) = player.level(host).and_then(|l| l.seed(host)).and_then(realm_for) else { return Vec::new() };
+    let here = [me[0] as i32, me[2] as i32];
+    let Some(s) = realm.plan.settlements.iter().min_by(|a, b| dist(a.center, here).total_cmp(&dist(b.center, here))) else { return Vec::new() };
+    let Some(layout) = realm.index.layout(s.id) else { return Vec::new() };
+    let mut people: Vec<core::Npc> = core::residents(&realm.plan, layout).into_iter().filter_map(|id| core::npc(&realm.plan, layout, id)).collect();
+    // One of each kind of person first, then whoever else.
+    people.sort_by_key(|n| (Profession::ALL.iter().position(|p| *p == n.profession), n.id.slot));
+    people.dedup_by_key(|n| n.profession);
+    let yaw = player.entity().rotation(host).map_or(0.0, |r| r[0]) as f64;
+    let (fx, fz) = (-(yaw.to_radians().sin()), yaw.to_radians().cos());
+    let (sx, sz) = (-fz, fx);
+    let count = people.len().min(12);
+    let mut out = Vec::new();
+    for (i, n) in people.into_iter().take(count).enumerate() {
+        let off = i as f64 * 1.3 - (count as f64 - 1.0) * 0.65;
+        let pos = [me[0] + fx * 4.0 + sx * off, me[1], me[2] + fz * 4.0 + sz * off];
+        let facing = (yaw + 180.0) as f32;
+        let nbt: Compound = [
+            ("NoAI".into(), Tag::Byte(1)),
+            ("Tags".into(), Tag::List(vec![Tag::String("rpg_lineup".into())])),
+            ("Rotation".into(), Tag::List(vec![Tag::Float(facing.to_bits()), Tag::Float(0f32.to_bits())])),
+        ]
+        .into();
+        let Some(entity) = host.summon(OVERWORLD, KIND, pos, nbt) else { continue };
+        let look = crate::rpg::npc::look::of(&n);
+        let _ = NPC.set(host, Holder::Entity(entity), StoredNpc { id: None, look: Some(look) });
+        out.push(text::colored(format!("  {} — {}", n.full_name(), n.title(&s.name)), 0xE8E2D0));
+    }
+    out.insert(0, text::colored(format!("The people of {}, left to right:", s.name), 0xA8A8A8));
+    out
 }
 
 /// `/rpg npcs`: what the director knows.

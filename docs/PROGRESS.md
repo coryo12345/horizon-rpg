@@ -323,6 +323,24 @@ balance, server guide), settlement walls and gates.
       chest beside a Blast Mining blast intact; placed leaves kept by Clear Cut; wolves at 40
       health and gone after a restart.
 
+- [x] **NPC overhaul.** Residents have English names (core `rpg/npc/names.rs`: given names
+      by sex, family names from the household's trade, a place or a forebear; lords keep their
+      kingdom's tongue, places too) and townsfolk a trade ("Weaver of Togdal"). New residents:
+      children (families of two often have one; they play in the plaza, home before dark,
+      chatter instead of news, no errands) and bards (taverns; they sing a verse about a real
+      place when asked for news, and play generated songs in the evening: core
+      `rpg/npc/music.rs`, pentatonic AABA phrases over a bass on note-block sounds, with note
+      particles). Looks gained sex, height (children drawn small, big heads), 8 faces, 8 hair
+      styles, beards, hats (straw, cap, feathered, circlet, kerchief, mortarboard), dresses and
+      doublets, trouser colours, and things carried (pack, lute, sword, book, hammer); old saved
+      looks still load. The trader body loses its potion and trading goals (no more going
+      invisible at night) and its mumbling is cut to a soft one-in-six; potion and vanishing
+      sounds are silenced. Taverns take about eight of an evening (the nearest to home); a
+      capital's 15-strong jam at one tavern door is gone. Saved NPCs are refreshed to their
+      current name and look when they load. `/rpg lineup` (op). **Verified in game:** English
+      names, lineup of every kind of person (child visibly small), bard music heard with note
+      particles, bard's ballad, no invisibility at night, tavern crowd down to ~9.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

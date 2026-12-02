@@ -332,7 +332,7 @@ fn adventure() -> String {
 }
 
 fn npcs() -> String {
-    let mut s = String::from("## Residents\n\nEvery building has residents, who move in when a player first comes near. They have names in their kingdom's language (households share a family name), a profession, two traits, a look of their own, and a daily routine: at home at night, at work by day, at the tavern or plaza in the evening. They open doors as they go. Killed residents are replaced after a couple of days.\n\nRight-click one to talk. They stop and face you while you do. Ask for news (rumours point at real places nearby), directions, work (quests) or trade.\n\n| Profession | Lives in | Works |\n|---|---|---|\n");
+    let mut s = String::from("## Residents\n\nEvery building has residents, who move in when a player first comes near. They have plain English names (a household shares a family name, often from its trade: the smith's family are Smiths or Hammonds, the innkeeper's Brewers or Tappers; lords keep names in their kingdom's own tongue), a profession (townsfolk also have a trade: weaver, fisher, baker...), two traits, a look of their own (height, face, hair, beard, hat, clothes, and what they carry), and a daily routine: at home at night, at work by day, at the tavern or plaza in the evening (only so many fit in a tavern; the rest gather in the plaza). They open doors as they go. Killed residents are replaced after a couple of days.\n\nRight-click one to talk. They stop and face you while you do. Ask for news (rumours point at real places nearby), directions, work (quests) or trade.\n\n| Profession | Lives in | Works |\n|---|---|---|\n");
     for (p, lives, works) in [
         (Profession::Townsfolk, "houses (towns)", "wanders the plaza"),
         (Profession::Farmer, "houses (villages)", "the nearest farm"),
@@ -344,11 +344,14 @@ fn npcs() -> String {
         (Profession::Guard, "barracks, keeps", "patrols the streets"),
         (Profession::Scholar, "libraries", "the library"),
         (Profession::Lord, "the keep (capitals)", "the keep"),
+        (Profession::Child, "houses (families)", "plays in the plaza; home before dark"),
+        (Profession::Bard, "taverns", "busks in the plaza by day; plays the tavern of an evening"),
     ] {
         let _ = writeln!(s, "| {} | {lives} | {works} |", cap(p.name()));
     }
     let traits: Vec<String> = Trait::ALL.iter().map(|t| t.name().to_string()).collect();
     let _ = writeln!(s, "\nTraits ({}) colour how people talk and what they pay: greedy givers pay less, kind ones more.\n", traits.join(", "));
+    s.push_str("Children chatter rather than give news, and have no errands. Ask a bard for news and you get a verse about a real place nearby. Of an evening a bard plays songs of their own (lute, flute or chimes over a bass line) in their tavern, which anyone nearby hears.\n\n");
     s.push_str("## Travellers\n\nMerchants (who trade), road wardens and pilgrims walk the roads near players, two at most nearby. They come from one end of their road and leave at the other.\n");
     s
 }
@@ -369,6 +372,7 @@ fn commands() -> String {
         ("/rpg tome <spell> [tier]", "operator", "a spell tome"),
         ("/rpg mana [player]", "operator", "refill mana"),
         ("/rpg gear [rarity] [level]", "operator", "a random piece of gear"),
+        ("/rpg lineup", "operator", "still copies of the nearest settlement's kinds of people in a row before you, to see how they look (`/kill @e[tag=rpg_lineup]` clears them)"),
     ] {
         let _ = writeln!(s, "| `{c}` | {who} | {what} |");
     }

@@ -4,7 +4,7 @@
 
 ## Residents
 
-Every building has residents, who move in when a player first comes near. They have names in their kingdom's language (households share a family name), a profession, two traits, a look of their own, and a daily routine: at home at night, at work by day, at the tavern or plaza in the evening. They open doors as they go. Killed residents are replaced after a couple of days.
+Every building has residents, who move in when a player first comes near. They have plain English names (a household shares a family name, often from its trade: the smith's family are Smiths or Hammonds, the innkeeper's Brewers or Tappers; lords keep names in their kingdom's own tongue), a profession (townsfolk also have a trade: weaver, fisher, baker...), two traits, a look of their own (height, face, hair, beard, hat, clothes, and what they carry), and a daily routine: at home at night, at work by day, at the tavern or plaza in the evening (only so many fit in a tavern; the rest gather in the plaza). They open doors as they go. Killed residents are replaced after a couple of days.
 
 Right-click one to talk. They stop and face you while you do. Ask for news (rumours point at real places nearby), directions, work (quests) or trade.
 
@@ -20,8 +20,12 @@ Right-click one to talk. They stop and face you while you do. Ask for news (rumo
 | Guard | barracks, keeps | patrols the streets |
 | Scholar | libraries | the library |
 | Lord | the keep (capitals) | the keep |
+| Child | houses (families) | plays in the plaza; home before dark |
+| Bard | taverns | busks in the plaza by day; plays the tavern of an evening |
 
 Traits (cheerful, gruff, greedy, pious, nervous, boastful, kind, curious) colour how people talk and what they pay: greedy givers pay less, kind ones more.
+
+Children chatter rather than give news, and have no errands. Ask a bard for news and you get a verse about a real place nearby. Of an evening a bard plays songs of their own (lute, flute or chimes over a bass line) in their tavern, which anyone nearby hears.
 
 ## Travellers
 

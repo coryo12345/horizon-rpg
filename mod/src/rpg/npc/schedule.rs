@@ -56,6 +56,9 @@ pub fn target(layout: &Layout, plaza: [i32; 2], npc: &Npc, day_time: u64) -> Tar
         Activity::Morning => home.map(|p| Target { pos: p.front(), inside: false, roam: 4 }),
         Activity::Work => match npc.profession {
             Profession::Townsfolk => Some(Target { pos: plaza, inside: false, roam: 14 }),
+            // Children run about the plaza; bards busk by the fountain.
+            Profession::Child => Some(Target { pos: plaza, inside: false, roam: 12 }),
+            Profession::Bard => Some(Target { pos: plaza, inside: false, roam: 4 }),
             Profession::Guard => {
                 // Patrol: a different street door each day.
                 let pick = rng.range_usize(0, layout.plots.len().saturating_sub(1));
@@ -68,11 +71,22 @@ pub fn target(layout: &Layout, plaza: [i32; 2], npc: &Npc, day_time: u64) -> Tar
             Profession::Stallkeeper => npc.work.and_then(|w| at_plot(w, true, 1)),
             _ => npc.work.and_then(|w| at_plot(w, true, 2)),
         },
+        // Children are called in before dark.
+        Activity::Evening if npc.profession == Profession::Child => home.map(|p| Target { pos: p.front(), inside: false, roam: 5 }),
         Activity::Evening => {
-            // Some head to the tavern, the rest gather in the plaza.
-            let tavern = layout.plots.iter().find(|p| p.spec.function == Function::Tavern);
+            // Some head to the tavern nearest home, the rest gather in the plaza. Only so many
+            // fit: about eight a tavern (residents are about two a building).
+            let taverns: Vec<_> = layout.plots.iter().filter(|p| p.spec.function == Function::Tavern).collect();
+            let near = home.map_or(plaza, |h| h.center);
+            let tavern = taverns.iter().min_by_key(|t| {
+                let (dx, dz) = ((t.center[0] - near[0]) as i64, (t.center[1] - near[1]) as i64);
+                dx * dx + dz * dz
+            });
+            let share = (4.0 * taverns.len() as f64 / layout.plots.len().max(1) as f64).min(0.4);
             match tavern {
-                Some(t) if npc.profession == Profession::Innkeeper || rng.chance(0.4) => {
+                // Bards and innkeepers work their own tavern.
+                Some(_) if matches!(npc.profession, Profession::Bard | Profession::Innkeeper) => home.map(|p| Target { pos: p.center, inside: true, roam: if npc.profession == Profession::Bard { 1 } else { 3 } }),
+                Some(t) if rng.chance(share) => {
                     Some(Target { pos: t.center, inside: true, roam: 3 })
                 }
                 _ => Some(Target { pos: plaza, inside: false, roam: 10 }),
@@ -90,6 +104,24 @@ mod tests {
     use crate::rpg::world::planner::{PlanConfig, plan};
     use crate::rpg::world::plan::dist;
     use crate::rpg::world::terrain::FakeTerrain;
+
+    #[test]
+    fn taverns_are_not_overrun_of_an_evening() {
+        let plan = plan(8, &mut FakeTerrain { seed: 8 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        for s in &plan.settlements {
+            let layout = index.layout(s.id).unwrap();
+            let mut at: std::collections::HashMap<[i32; 2], usize> = std::collections::HashMap::new();
+            for id in residents(&plan, layout) {
+                let n = npc(&plan, layout, id).unwrap();
+                let t = target(layout, s.center, &n, 12000);
+                if layout.plots.iter().any(|p| p.spec.function == Function::Tavern && p.center == t.pos) {
+                    *at.entry(t.pos).or_default() += 1;
+                }
+            }
+            assert!(at.values().all(|n| *n <= 16), "{:?} {:?}", s.kind, at);
+        }
+    }
 
     #[test]
     fn routines_follow_the_day() {

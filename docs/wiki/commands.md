@@ -19,6 +19,7 @@
 | `/rpg tome <spell> [tier]` | operator | a spell tome |
 | `/rpg mana [player]` | operator | refill mana |
 | `/rpg gear [rarity] [level]` | operator | a random piece of gear |
+| `/rpg lineup` | operator | still copies of the nearest settlement's kinds of people in a row before you, to see how they look (`/kill @e[tag=rpg_lineup]` clears them) |
 
 Spell keys for `/rpg bar` and `/rpg tome`: `firebolt`, `fireball`, `flame_wave`, `ice_shard`, `frost_nova`, `gust`, `chain_lightning`, `heal`, `entangle`, `blink`, `mana_shield`, `life_drain`, `wither_bolt`, `smite`, `sanctuary`, `blizzard`, `tempest`, `rejuvenate`, `arcane_barrage`, `shadow_step`, `radiance`, `meteor`, `glacial_spike`, `ball_lightning`, `call_of_the_wild`, `gravity_well`, `soul_swap`, `consecrate`. Ability keys: `leap`, `dash`, `super_breaker`, `tree_feller`, `giga_drill`, `bountiful_harvest`, `blade_flurry`, `skull_splitter`, `volley`, `berserk`, `shield_wall`, `lunge`, `hurl_axe`, `piercing_shot`, `shockwave`, `second_wind`, `blast_mining`, `green_thumb`, `anglers_fortune`, `whirlwind`, `execute`, `arrow_rain`, `ground_pound`, `rallying_cry`, `clear_cut`, `earthmover`, `updraft`, `harpoon`.
 

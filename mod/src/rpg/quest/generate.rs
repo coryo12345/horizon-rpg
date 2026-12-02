@@ -53,6 +53,7 @@ fn offer_count(p: Profession, rng: &mut Rng) -> usize {
     match p {
         Profession::Lord | Profession::Guard => 2,
         Profession::Townsfolk => rng.range_usize(0, 1),
+        Profession::Child => 0,
         _ => rng.range_usize(1, 2),
     }
 }
