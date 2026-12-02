@@ -4,6 +4,14 @@ A mod for [Horizon](https://playhorizon.dev/) (Minecraft: Java Edition 26.3 rewr
 that turns the game into a multiplayer RPG. Manual install only; not published on the Horizon
 registry.
 
+## Cory's TODO list
+* A generated "main story"?
+
+### TODO items that need more thought
+* Building/housing update for variety/quality - TBD on more info
+* Nether/end content
+
+
 ## Features
 
 * **Skills** (mcMMO-style): 15 skills level up as you play (mining, woodcutting, swords,
