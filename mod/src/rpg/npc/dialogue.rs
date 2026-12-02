@@ -37,10 +37,33 @@ pub enum Choice {
     BuyMount(u8),
     /// Train the mount whose whistle is in hand.
     TrainMount,
+    /// Ask a smith to work the gear in hand.
+    Forge,
+    /// Hone it one step.
+    Hone,
+    /// Reroll its properties.
+    Reforge,
+    /// The elements it could be imbued with.
+    ImbueMenu,
+    /// Imbue it with element `i` (of [`Imbue::ALL`]).
+    Imbue(u8),
 }
 
 impl Choice {
-    const PLAIN: [Choice; 8] = [Choice::Talk, Choice::Directions, Choice::Work, Choice::Trade, Choice::Farewell, Choice::Back, Choice::Stables, Choice::TrainMount];
+    const PLAIN: [Choice; 12] = [
+        Choice::Talk,
+        Choice::Directions,
+        Choice::Work,
+        Choice::Trade,
+        Choice::Farewell,
+        Choice::Back,
+        Choice::Stables,
+        Choice::TrainMount,
+        Choice::Forge,
+        Choice::Hone,
+        Choice::Reforge,
+        Choice::ImbueMenu,
+    ];
 
     /// The usual words for a choice (quest choices are labelled by the page).
     pub const fn label(self) -> &'static str {
@@ -57,6 +80,11 @@ impl Choice {
             Choice::Stables => "About the stables...",
             Choice::BuyMount(_) => "I'll buy one.",
             Choice::TrainMount => "Train my mount (hold its whistle).",
+            Choice::Forge => "Could you work my gear? (hold it)",
+            Choice::Hone => "Hone it.",
+            Choice::Reforge => "Reforge it.",
+            Choice::ImbueMenu => "Imbue it with an element...",
+            Choice::Imbue(_) => "Imbue it.",
         }
     }
 
@@ -67,6 +95,7 @@ impl Choice {
             Choice::Accept(i) => 0x200 | i as u16,
             Choice::TurnIn(i) => 0x300 | i as u16,
             Choice::BuyMount(i) => 0x400 | i as u16,
+            Choice::Imbue(i) => 0x500 | i as u16,
             c => Self::PLAIN.iter().position(|p| *p == c).unwrap_or(0) as u16,
         }
     }
@@ -79,6 +108,7 @@ impl Choice {
             2 => Some(Choice::Accept(arg)),
             3 => Some(Choice::TurnIn(arg)),
             4 => Some(Choice::BuyMount(arg)),
+            5 => Some(Choice::Imbue(arg)),
             _ => None,
         }
     }
@@ -149,6 +179,10 @@ pub enum Effect {
     BuyMount(crate::rpg::mounts::Breed),
     /// Train the mount whose whistle the player holds, if they can pay.
     TrainMount,
+    /// Work the held gear (the adapter checks and takes the price again).
+    Hone,
+    Reforge,
+    Imbue(crate::rpg::loot::Imbue),
 }
 
 /// What an answer leads to: the next page (None ends the talk) and anything to apply.
@@ -172,6 +206,8 @@ pub struct Scene<'a> {
     pub quests: &'a QuestLog,
     /// How many of an item the player carries.
     pub have: &'a dyn Fn(&str) -> u32,
+    /// The gear in the player's main hand, if any (for the forge).
+    pub held: Option<&'a crate::rpg::loot::Gear>,
 }
 
 impl Scene<'_> {
@@ -286,6 +322,9 @@ fn view(npc: &Npc, scene: &Scene<'_>, text: String) -> DialogueView {
     if npc.profession.keeps_stables() && !npc.id.is_traveller() {
         choices.push(Answer::plain(Choice::Stables));
     }
+    if npc.profession == Profession::Blacksmith {
+        choices.push(Answer::plain(Choice::Forge));
+    }
     choices.push(Answer::plain(Choice::Farewell));
     choices.truncate(MAX_ANSWERS);
     page(npc, scene, text, choices)
@@ -349,6 +388,12 @@ pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
         Choice::Trade => "I've nothing to sell, friend.".into(),
         Choice::Stables | Choice::BuyMount(_) | Choice::TrainMount if !npc.profession.keeps_stables() => "I don't keep horses, friend.".into(),
         Choice::Stables => return plain(Some(stables(npc, scene, None))),
+        Choice::Forge | Choice::Hone | Choice::Reforge | Choice::ImbueMenu | Choice::Imbue(_) if npc.profession != Profession::Blacksmith => {
+            "I'm no smith, friend.".into()
+        }
+        Choice::Forge => return plain(Some(forge(npc, scene, None))),
+        Choice::ImbueMenu => return plain(Some(imbue_menu(npc, scene))),
+        Choice::Hone | Choice::Reforge | Choice::Imbue(_) => return smith(npc, scene, choice),
         Choice::BuyMount(i) => return buy_mount(npc, scene, i as usize),
         Choice::TrainMount => {
             let text = "Let's have a look at your mount, then.".to_string();
@@ -405,6 +450,102 @@ fn buy_mount(npc: &Npc, scene: &Scene<'_>, i: usize) -> Reply {
     }
     let text = format!("A fine choice. Here's the whistle: blow it and your {} will come.", breed.name().to_lowercase());
     Reply { view: Some(stables(npc, scene, Some(text))), effect: Some(Effect::BuyMount(breed)) }
+}
+
+/// The forge: what the smith can do to the gear in hand, and what it costs.
+fn forge(npc: &Npc, scene: &Scene<'_>, text: Option<String>) -> DialogueView {
+    use crate::rpg::loot::forge;
+    let mut choices = Vec::new();
+    let Some(g) = scene.held else {
+        let text = text.unwrap_or_else(|| "Put the piece you want worked in your hand and let me see it. I can hone a blade or a breastplate, reforge what's on it, or work an element into a weapon.".into());
+        choices.push(Answer::plain(Choice::Back));
+        return page(npc, scene, text, choices);
+    };
+    if let Some((coins, mat, n)) = forge::hone_cost(g) {
+        let label = format!("Hone to +{} ({}, {n} {})", g.honed + 1, crate::rpg::economy::price_short(coins), crate::rpg::economy::item_label(mat));
+        choices.push(Answer { choice: Choice::Hone, label });
+    }
+    if let Some(cost) = forge::reforge_cost(g) {
+        choices.push(Answer { choice: Choice::Reforge, label: format!("Reforge its properties ({})", crate::rpg::economy::price_short(cost)) });
+    }
+    if forge::can_imbue(g) {
+        choices.push(Answer::plain(Choice::ImbueMenu));
+    }
+    choices.push(Answer::plain(Choice::Back));
+    let text = text.unwrap_or_else(|| {
+        let mut t = format!("{}, eh? ", g.display_name());
+        t.push_str(if g.honed >= forge::MAX_HONE { "That's as keen as steel gets." } else { "Honing makes it hit harder or turn blows better." });
+        if g.imbue.is_some() {
+            t.push_str(" There's an element in it already; a new one would replace it.");
+        }
+        t
+    });
+    page(npc, scene, text, choices)
+}
+
+fn imbue_menu(npc: &Npc, scene: &Scene<'_>) -> DialogueView {
+    use crate::rpg::loot::{Imbue, forge};
+    let Some(g) = scene.held.filter(|g| forge::can_imbue(g)) else { return forge(npc, scene, None) };
+    let cost = crate::rpg::economy::price_short(forge::imbue_cost(g));
+    let mut choices: Vec<Answer> = Imbue::ALL
+        .iter()
+        .map(|i| {
+            let (item, n) = i.catalyst();
+            Answer { choice: Choice::Imbue(i.tag()), label: format!("{} ({cost}, {n} {})", i.name(), crate::rpg::economy::item_label(item)) }
+        })
+        .collect();
+    choices.push(Answer { choice: Choice::Forge, label: "Never mind.".into() });
+    let text = "Flame sets them alight, Frost slows, Venom poisons, Storm arcs to the next foe, Radiant burns the dead, Vampiric drinks for you. Bring the makings.".to_string();
+    page(npc, scene, text, choices)
+}
+
+/// Hone, reforge or imbue, if the player has what it takes.
+fn smith(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
+    use crate::rpg::loot::{Imbue, forge};
+    let Some(g) = scene.held else { return plain(Some(forge(npc, scene, None))) };
+    let money = purse(scene);
+    let short = |what: String| plain(Some(forge(npc, scene, Some(format!("You're short: that needs {what}.")))));
+    let (effect, cost, needs) = match choice {
+        Choice::Hone => {
+            let Some((coins, mat, n)) = forge::hone_cost(g) else { return plain(Some(forge(npc, scene, None))) };
+            (Effect::Hone, coins, Some((mat, n)))
+        }
+        Choice::Reforge => {
+            let Some(coins) = forge::reforge_cost(g) else { return plain(Some(forge(npc, scene, None))) };
+            (Effect::Reforge, coins, None)
+        }
+        Choice::Imbue(t) => {
+            let Some(i) = Imbue::from_tag(t).filter(|_| forge::can_imbue(g)) else { return plain(Some(forge(npc, scene, None))) };
+            (Effect::Imbue(i), forge::imbue_cost(g), Some(i.catalyst()))
+        }
+        _ => return plain(Some(forge(npc, scene, None))),
+    };
+    if money < cost {
+        return short(crate::rpg::economy::price_words(cost));
+    }
+    if let Some((item, n)) = needs
+        && (scene.have)(item) < n
+    {
+        return short(format!("{n} {}", crate::rpg::economy::item_label(item)));
+    }
+    let text = match effect {
+        Effect::Hone => "*clang* *clang* *hiss*... There. Feel that edge.",
+        Effect::Reforge => "Back into the fire with it... Let's see what the steel wants to be this time.",
+        _ => "The forge roars, and the element sinks into the steel. Handle it with care.",
+    };
+    // The next page shows the piece as it comes out (a reforge's new roll isn't known here).
+    let mut after = g.clone();
+    match effect {
+        Effect::Hone => {
+            forge::hone(&mut after);
+        }
+        Effect::Imbue(i) => {
+            forge::imbue(&mut after, i);
+        }
+        _ => {}
+    }
+    let scene = Scene { held: Some(&after), ..*scene };
+    Reply { view: Some(forge(npc, &scene, Some(text.into()))), effect: Some(effect) }
 }
 
 /// "Need a hand?": today's offers not yet taken, and quests to hand in.
@@ -629,7 +770,7 @@ mod tests {
 
     #[test]
     fn choice_tags_roundtrip() {
-        for c in [Choice::Talk, Choice::Back, Choice::Farewell, Choice::Offer(3), Choice::Accept(0), Choice::TurnIn(5), Choice::Stables, Choice::BuyMount(2), Choice::TrainMount] {
+        for c in [Choice::Talk, Choice::Back, Choice::Farewell, Choice::Offer(3), Choice::Accept(0), Choice::TurnIn(5), Choice::Stables, Choice::BuyMount(2), Choice::TrainMount, Choice::Forge, Choice::Imbue(5), Choice::ImbueMenu] {
             assert_eq!(Choice::from_tag(c.tag()), Some(c));
         }
         assert_eq!(Choice::from_tag(0x900), None);
@@ -649,7 +790,7 @@ mod tests {
                 if i >= 8 && !matches!(n.profession, Profession::Child | Profession::Bard) {
                     continue;
                 }
-                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have };
+                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have, held: None };
                 let first = open(&n, &scene);
                 assert!(!first.text.is_empty() && !first.text.contains('{'), "{}", first.text);
                 assert_eq!(first.choices.last().map(|a| a.choice), Some(Choice::Farewell));
@@ -679,7 +820,7 @@ mod tests {
             .expect("a stablemaster somewhere");
         let broke = |_: &str| 0;
         let rich = |id: &str| if id == "rpg:gold_coin" { 50 } else { 0 };
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke, held: None };
         assert!(open(&keeper, &scene).choices.iter().any(|a| a.choice == Choice::Stables));
         let page = answer(&keeper, &scene, Choice::Stables).view.unwrap();
         let buy = page.choices.iter().find_map(|a| match a.choice {
@@ -698,6 +839,50 @@ mod tests {
     }
 
     #[test]
+    fn smiths_hone_reforge_and_imbue_held_gear() {
+        use crate::rpg::loot::{Gear, Imbue, Rarity, base};
+        let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        let log = QuestLog::default();
+        let (s, layout, smith) = plan
+            .settlements
+            .iter()
+            .find_map(|s| {
+                let layout = index.layout(s.id)?;
+                let n = residents(&plan, layout).into_iter().map(|id| npc(&plan, layout, id).unwrap()).find(|n| n.profession == Profession::Blacksmith)?;
+                Some((s, layout, n))
+            })
+            .unwrap();
+        let rich = |id: &str| match id {
+            "rpg:gold_coin" => 99,
+            "minecraft:iron_ingot" | "minecraft:blaze_powder" => 64,
+            _ => 0,
+        };
+        let empty = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &rich, held: None };
+        assert!(open(&smith, &empty).choices.iter().any(|a| a.choice == Choice::Forge));
+        let nothing = answer(&smith, &empty, Choice::Forge).view.unwrap();
+        assert_eq!(nothing.choices.len(), 1, "nothing in hand: only Back");
+        let sword = Gear::roll(base("minecraft:iron_sword").unwrap(), Rarity::Rare, 12, &mut Rng::new(1));
+        let scene = Scene { held: Some(&sword), ..empty };
+        let page = answer(&smith, &scene, Choice::Forge).view.unwrap();
+        for c in [Choice::Hone, Choice::Reforge, Choice::ImbueMenu] {
+            assert!(page.choices.iter().any(|a| a.choice == c), "{c:?}: {:?}", page.choices);
+        }
+        assert_eq!(answer(&smith, &scene, Choice::Hone).effect, Some(Effect::Hone));
+        assert_eq!(answer(&smith, &scene, Choice::Imbue(Imbue::Flame.tag())).effect, Some(Effect::Imbue(Imbue::Flame)));
+        // No glowstone: no Radiant.
+        assert_eq!(answer(&smith, &scene, Choice::Imbue(Imbue::Radiant.tag())).effect, None);
+        let menu = answer(&smith, &scene, Choice::ImbueMenu).view.unwrap();
+        assert_eq!(menu.choices.len(), Imbue::ALL.len() + 1);
+        // Armour can't take an element.
+        let helm = Gear::plain(base("minecraft:iron_helmet").unwrap());
+        let scene = Scene { held: Some(&helm), ..empty };
+        let page = answer(&smith, &scene, Choice::Forge).view.unwrap();
+        assert!(!page.choices.iter().any(|a| matches!(a.choice, Choice::ImbueMenu | Choice::Reforge)));
+        assert!(page.choices.iter().any(|a| a.choice == Choice::Hone));
+    }
+
+    #[test]
     fn travellers_talk_and_trade() {
         let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
         let index = PlanIndex::build(&plan);
@@ -708,7 +893,7 @@ mod tests {
         let layout = index.layout(s.id).unwrap();
         for slot in 0..4 {
             let n = crate::rpg::npc::traveller(&plan, NpcId { settlement: crate::rpg::npc::TRAVELLER, plot: 0, slot }).unwrap();
-            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have };
+            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None };
             let first = open(&n, &scene);
             assert!(!first.title.contains(&s.name), "{}", first.title);
             let work = answer(&n, &scene, Choice::Work).view.unwrap();
@@ -731,7 +916,7 @@ mod tests {
             .map(|id| npc(&plan, layout, id).unwrap())
             .find_map(|n| (0..5u64).map(|d| d * 24000 + 3000).find(|t| !generate::offers(&plan, &index, &n, t / 24000).is_empty()).map(|t| (n, t)))
             .unwrap();
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None };
         let work = answer(&n, &scene, Choice::Work).view.unwrap();
         let first = work.choices.iter().find(|a| matches!(a.choice, Choice::Offer(_))).unwrap().choice;
         let Choice::Offer(i) = first else { unreachable!() };

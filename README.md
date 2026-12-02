@@ -34,6 +34,8 @@ registry.
 * **Adventure**: delves (dungeons under small gatehouses, three themes) with named bosses,
   boss bars and moves; affixed gear from Common to Legendary; shrine trials with daily
   blessings.
+* **The forge**: blacksmiths hone gear to +5, reforge its affixes, and imbue weapons with an
+  element (Flame, Frost, Venom, Storm, Radiant, Vampiric) that acts on every hit.
 
 **Wiki:** [docs/wiki/index.md](docs/wiki/index.md) (or open `docs/wiki/html/index.html` in a
 browser): skills, abilities, spells, gear, items and recipes, prices, quests, the realm, delves,

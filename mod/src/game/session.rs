@@ -63,6 +63,16 @@ impl Session {
     }
 }
 
+/// A hit with an imbued weapon, for its element to act on at the end of the tick.
+#[derive(Clone, Copy, Debug)]
+pub struct ImbuedHit {
+    pub player: u128,
+    pub target: u32,
+    pub imbue: crate::rpg::loot::Imbue,
+    pub damage: f32,
+    pub roll: f64,
+}
+
 /// A hit or hurt seen by a restricted-host hook, resolved at the next server tick.
 #[derive(Clone, Debug)]
 pub enum CombatEvent {
@@ -94,6 +104,8 @@ pub struct Sessions {
     pub players: HashMap<u128, Session>,
     pub by_entity: HashMap<u32, u128>,
     pub combat: Vec<CombatEvent>,
+    /// Imbued weapon hits this tick.
+    pub imbued: Vec<ImbuedHit>,
     pub pending_breaks: Vec<PendingBreak>,
     pub spawns: Vec<PendingSpawn>,
     pub rng: Rng,
@@ -109,6 +121,7 @@ impl Sessions {
             players: HashMap::new(),
             by_entity: HashMap::new(),
             combat: Vec::new(),
+            imbued: Vec::new(),
             pending_breaks: Vec::new(),
             spawns: Vec::new(),
             rng: Rng::new(0x5EED_0F_5E55_1045),

@@ -369,6 +369,19 @@ balance, server guide), settlement walls and gates.
       dropped), trained to Courser and Charger, unridden horse went home after a minute,
       Spectral Steed III (25-health nightmare), its death message and no drops.
 
+- [x] **The forge.** Core `rpg/loot/forge.rs`: honing (+1 to +5: +8% base damage/armour and
+      +6% affixes a step, for coin and the piece's own material), reforging (new affixes for the
+      rarity and level), imbuing weapons with an element (Flame, Frost, Venom, Storm, Radiant,
+      Vampiric) for a catalyst; `on_hit` says what an element does. `Gear` gained `honed` and
+      `imbue` (appended to its codec; older gear loads). Blacksmiths offer "Could you work my
+      gear?" for the held piece (`Scene::held`), plain vanilla weapons and armour included; the
+      adapter re-checks and charges, then writes the gear onto the same stack (enchantments and
+      wear kept). Imbued hits: Radiant scales damage in the damage hook; the rest run at tick
+      end (`ImbuedHit` queue: fire, slowness, poison, healing, an arc of lightning to the next
+      foe). **Verified in game:** honed a plain iron sword to +1 (5.4 damage, 3 ingots and 5
+      silver taken), imbued Flame (a husk burned), honed an enchanted sword (Sharpness kept),
+      the page offers the next step after honing.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

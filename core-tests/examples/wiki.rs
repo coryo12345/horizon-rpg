@@ -218,6 +218,28 @@ fn gear() -> String {
         };
         let _ = writeln!(s, "| {} | {kind} | {:?} | {stats} | {} |", b.name, b.slot, b.level);
     }
+    s.push_str(&forge_section());
+    s
+}
+
+fn forge_section() -> String {
+    use rpg_core_tests::rpg::loot::forge::{self, HONE_AFFIX, HONE_BASE, Imbue, MAX_HONE};
+    use rpg_core_tests::rpg::loot::{Gear, base};
+    let mut s = String::from("\n## The forge\n\nAsk any **blacksmith** \"Could you work my gear?\" with the piece in your hand: rolled gear, or a plain vanilla weapon or armour piece from the table above. They keep its enchantments and wear.\n\n");
+    let _ = writeln!(s, "- **Hone** (up to +{MAX_HONE}): each step adds {:.0}% to its base damage or armour and {:.0}% to its affixes, and a \"+N\" to its name. It costs coin and the stuff it's made of (iron ingots for iron, diamonds for diamond, leather, string for bows...), more each step.", HONE_BASE * 100.0, HONE_AFFIX * 100.0);
+    s.push_str("- **Reforge**: new affixes, rolled again for its rarity and level (honing and element stay). Not for Common pieces.\n- **Imbue** (weapons, bows too): work an element into it. A new one replaces the old.\n\n| Element | On every hit | Catalyst |\n|---|---|---|\n");
+    for i in Imbue::ALL {
+        let (item, n) = i.catalyst();
+        let _ = writeln!(s, "| {} | {} | {n} {} |", i.name(), i.describe(), economy::item_label(item));
+    }
+    let sword = Gear::plain(base("minecraft:iron_sword").unwrap());
+    let mut g = sword.clone();
+    let mut steps = Vec::new();
+    while let Some((coins, mat, n)) = forge::hone_cost(&g) {
+        steps.push(format!("+{}: {}, {n} {}", g.honed + 1, economy::price_words(coins), economy::item_label(mat)));
+        forge::hone(&mut g);
+    }
+    let _ = writeln!(s, "\nAn iron sword's honing, step by step: {}. Imbuing it costs {} besides the catalyst.", steps.join("; "), economy::price_words(forge::imbue_cost(&sword)));
     s
 }
 

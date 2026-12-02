@@ -37,6 +37,18 @@ pub fn on_incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
             if out.critical {
                 sessions.notify(attacker, Notice::Callout("Critical hit!"));
             }
+            // An imbued weapon's element: Radiant now (it changes the damage), the rest after.
+            let imbue = sessions.players.get(&attacker).and_then(|s| s.gear.imbue);
+            if let Some(imbue) = imbue
+                && matches!(skill, Skill::Swords | Skill::Axes | Skill::Archery)
+            {
+                let undead = super::spells::is_undead(event.kind);
+                let roll = sessions.rng.f64();
+                let hit = crate::rpg::loot::forge::on_hit(imbue, event.container.new_damage(), undead, roll);
+                event.container.set_new_damage(event.container.new_damage() * hit.damage_mult);
+                let damage = event.container.new_damage();
+                sessions.imbued.push(super::session::ImbuedHit { player: attacker, target: event.entity as u32, imbue, damage, roll });
+            }
         }
     }
 
@@ -199,6 +211,10 @@ pub fn on_damage_post(event: &LivingDamagePostEvent<'_>) {
 
 /// Resolves queued combat into XP, with the full host (to read held weapons).
 pub fn resolve_combat(host: &mut dyn ServerHost) {
+    let imbued = std::mem::take(&mut session::lock().imbued);
+    for hit in imbued {
+        super::gear::imbued_hit(host, hit);
+    }
     let events = std::mem::take(&mut session::lock().combat);
     for event in events {
         match event {

@@ -228,6 +228,7 @@ pub fn on_dialogue(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, ch
         }
         Some(Effect::BuyMount(breed)) => super::mounts::buy(host, player, breed),
         Some(Effect::TrainMount) => super::mounts::train(host, player),
+        Some(e @ (Effect::Hone | Effect::Reforge | Effect::Imbue(_))) => super::gear::work(host, player, e),
         Some(Effect::OpenShop) => {
             release(entity, false);
             shops::open(host, player, entity);
@@ -287,7 +288,8 @@ fn reply(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Opti
     let carried = quests::counts(host, player);
     let have = |item: &str| carried.get(item).copied().unwrap_or(0);
     let log = session::lock().players.get(&player.uuid()).map(|s| s.profile.quests.clone()).unwrap_or_default();
-    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have };
+    let held = super::gear::held(host, player).map(|(_, g)| g);
+    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have, held: held.as_ref() };
     Some(match choice {
         None => Reply { view: Some(dialogue::open(&npc, &scene)), effect: None },
         Some(c) => dialogue::answer(&npc, &scene, c),

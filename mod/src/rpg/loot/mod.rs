@@ -5,8 +5,11 @@
 //! to vanilla attributes (the adapter writes them as attribute modifiers, together with the
 //! base item's own stats, which a modifier list replaces) or to the mod's own stats
 //! ([`GearStats`]: spell power, mana, skill XP), which the adapter reads from worn gear.
+pub mod forge;
+
 use crate::rpg::util::codec::{Codec, DecodeError, DecodeResult, Reader, Writer};
 use crate::rpg::util::rng::Rng;
+pub use forge::Imbue;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Rarity {
@@ -321,6 +324,10 @@ pub struct Gear {
     pub level: u32,
     pub affixes: Vec<Affix>,
     pub name: String,
+    /// Steps of honing at the forge (0–5): the "+N" on its name.
+    pub honed: u8,
+    /// An element a smith worked into a weapon.
+    pub imbue: Option<Imbue>,
 }
 
 /// One attribute modifier to write on the item.
@@ -348,7 +355,23 @@ impl Gear {
             affixes.push(Affix { kind, value: kind.magnitude(level) * roll });
         }
         let name = name(base, &affixes, rarity, rng);
-        Gear { base: base.id, rarity, level, affixes, name }
+        Gear { base: base.id, rarity, level, affixes, name, honed: 0, imbue: None }
+    }
+
+    /// Plain gear: a base item as a smith would see it (no affixes), to hone or imbue.
+    pub fn plain(base: &'static Base) -> Gear {
+        Gear { base: base.id, rarity: Rarity::Common, level: base.level.max(1), affixes: Vec::new(), name: base.name.into(), honed: 0, imbue: None }
+    }
+
+    /// Its name as shown: with "+N" once honed.
+    pub fn display_name(&self) -> String {
+        if self.honed > 0 { format!("{} +{}", self.name, self.honed) } else { self.name.clone() }
+    }
+
+    /// How much honing multiplies base stats, and affixes.
+    fn hone_factors(&self) -> (f32, f32) {
+        let h = self.honed.min(forge::MAX_HONE) as f32;
+        (1.0 + forge::HONE_BASE * h, 1.0 + forge::HONE_AFFIX * h)
     }
 
     /// Rolls a random piece for a drop: a base near `level`, a rarity from `luck`.
@@ -367,6 +390,8 @@ impl Gear {
     pub fn modifiers(&self) -> Vec<Modifier> {
         let Some(b) = self.base_info() else { return Vec::new() };
         let slot = b.slot.group();
+        let (base_mult, affix_mult) = self.hone_factors();
+        let b = &Base { power: b.power * base_mult, speed: if b.class == Class::Armor { b.speed * base_mult } else { b.speed }, ..*b };
         let mut out = Vec::new();
         let mut m = |attribute: &'static str, id: &str, amount: f64, operation: Operation| {
             out.push(Modifier { attribute, id: format!("rpg:{id}"), amount, operation, slot });
@@ -386,7 +411,7 @@ impl Gear {
         }
         for (i, a) in self.affixes.iter().enumerate() {
             if let Some((attribute, op)) = a.kind.attribute() {
-                m(attribute, &format!("affix{i}.{}", slot), a.value as f64, op);
+                m(attribute, &format!("affix{i}.{}", slot), (a.value * affix_mult) as f64, op);
             }
         }
         out
@@ -394,13 +419,15 @@ impl Gear {
 
     /// The mod's own stats this piece gives.
     pub fn stats(&self) -> GearStats {
-        let mut s = GearStats::default();
+        let mut s = GearStats { imbue: self.imbue, ..GearStats::default() };
+        let (base_mult, affix_mult) = self.hone_factors();
         for a in &self.affixes {
+            let v = a.value * affix_mult;
             match a.kind {
-                AffixKind::SpellPower => s.spell_power += a.value,
-                AffixKind::Mana => s.mana += a.value,
-                AffixKind::ManaRegen => s.mana_regen += a.value,
-                AffixKind::Wisdom => s.xp_bonus += a.value,
+                AffixKind::SpellPower => s.spell_power += v,
+                AffixKind::Mana => s.mana += v,
+                AffixKind::ManaRegen => s.mana_regen += v,
+                AffixKind::Wisdom => s.xp_bonus += v,
                 _ => {}
             }
         }
@@ -408,7 +435,7 @@ impl Gear {
             && b.class == Class::Focus
         {
             // A focus channels spells even plain: a staff more than a wand.
-            s.spell_power += if b.id == "rpg:staff" { 0.15 } else { 0.08 };
+            s.spell_power += (if b.id == "rpg:staff" { 0.15 } else { 0.08 }) * base_mult;
         }
         s
     }
@@ -416,7 +443,14 @@ impl Gear {
     /// Tooltip lines (after the name): rarity and level, then each affix.
     pub fn lore(&self) -> Vec<String> {
         let mut out = vec![format!("{} · Item Level {}", self.rarity.name(), self.level)];
-        out.extend(self.affixes.iter().map(|a| a.kind.describe(a.value)));
+        let (_, affix_mult) = self.hone_factors();
+        out.extend(self.affixes.iter().map(|a| a.kind.describe(a.value * affix_mult)));
+        if self.honed > 0 {
+            out.push(format!("Honed +{} (+{:.0}% base stats)", self.honed, forge::HONE_BASE * 100.0 * self.honed as f32));
+        }
+        if let Some(i) = self.imbue {
+            out.push(format!("{} imbued: {}", i.name(), i.describe()));
+        }
         let s = self.stats();
         if let Some(b) = self.base_info()
             && b.class == Class::Focus
@@ -457,6 +491,8 @@ pub struct GearStats {
     pub mana: f32,
     pub mana_regen: f32,
     pub xp_bonus: f32,
+    /// The held weapon's element.
+    pub imbue: Option<Imbue>,
 }
 
 impl GearStats {
@@ -465,6 +501,7 @@ impl GearStats {
         self.mana += o.mana;
         self.mana_regen += o.mana_regen;
         self.xp_bonus += o.xp_bonus;
+        self.imbue = self.imbue.or(o.imbue);
     }
 }
 
@@ -479,6 +516,9 @@ impl Codec for Gear {
             w.u8(a.kind.tag());
             w.f32(a.value);
         }
+        // Added later: gear made before ends here.
+        w.u8(self.honed);
+        w.u8(self.imbue.map_or(u8::MAX, Imbue::tag));
     }
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         let base_id = r.str()?;
@@ -492,7 +532,12 @@ impl Codec for Gear {
             let kind = *AffixKind::ALL.get(r.u8()? as usize).ok_or(DecodeError::Invalid("affix"))?;
             affixes.push(Affix { kind, value: r.f32()? });
         }
-        Ok(Gear { base, rarity, level, affixes, name })
+        let (mut honed, mut imbue) = (0, None);
+        if !r.is_empty() {
+            honed = r.u8()?.min(forge::MAX_HONE);
+            imbue = Imbue::from_tag(r.u8()?);
+        }
+        Ok(Gear { base, rarity, level, affixes, name, honed, imbue })
     }
 }
 

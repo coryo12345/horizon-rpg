@@ -62,3 +62,22 @@ Spell power, mana, mana regeneration and skill XP are the mod's own stats: they 
 | Diamond Breastplate | armour | Chest | 8 armour, 2 toughness | 30 |
 | Diamond Greaves | armour | Legs | 6 armour, 2 toughness | 30 |
 | Diamond Boots | armour | Feet | 3 armour, 2 toughness | 30 |
+
+## The forge
+
+Ask any **blacksmith** "Could you work my gear?" with the piece in your hand: rolled gear, or a plain vanilla weapon or armour piece from the table above. They keep its enchantments and wear.
+
+- **Hone** (up to +5): each step adds 8% to its base damage or armour and 6% to its affixes, and a "+N" to its name. It costs coin and the stuff it's made of (iron ingots for iron, diamonds for diamond, leather, string for bows...), more each step.
+- **Reforge**: new affixes, rolled again for its rarity and level (honing and element stay). Not for Common pieces.
+- **Imbue** (weapons, bows too): work an element into it. A new one replaces the old.
+
+| Element | On every hit | Catalyst |
+|---|---|---|
+| Flame | sets foes alight | 4 blaze powder |
+| Frost | chills foes, slowing them | 8 packed ice |
+| Venom | poisons foes | 8 spider eyes |
+| Storm | 1 hit in 4 arcs to another foe | 16 copper ingots |
+| Radiant | +50% damage to the undead | 12 glowstone dust |
+| Vampiric | heals you for 15% of each hit | 4 fermented spider eye |
+
+An iron sword's honing, step by step: +1: 5 silver, 3 iron ingots; +2: 2 gold, 6 iron ingots; +3: 4 gold, 5 silver, 9 iron ingots; +4: 8 gold, 12 iron ingots; +5: 12 gold, 5 silver, 15 iron ingots. Imbuing it costs 1 gold, 2 silver besides the catalyst.

@@ -20,6 +20,12 @@ fn upright(s: impl Into<String>, rgb: u32) -> Text {
 /// The item for a piece of gear.
 pub fn make(host: &dyn ServerHost, gear: &Gear) -> Option<ItemStack> {
     let mut stack = quests::stack(host, gear.base, 1)?;
+    write(host, &mut stack, gear)?;
+    Some(stack)
+}
+
+/// Writes a piece of gear onto an existing stack (keeping its wear and enchantments).
+pub fn write(host: &dyn ServerHost, stack: &mut ItemStack, gear: &Gear) -> Option<()> {
     let modifiers: Vec<Tag> = gear
         .modifiers()
         .into_iter()
@@ -45,13 +51,13 @@ pub fn make(host: &dyn ServerHost, gear: &Gear) -> Option<ItemStack> {
         patch.insert("minecraft:enchantment_glint_override".into(), Tag::Byte(1));
     }
     stack.apply_components(&patch).ok()?;
-    let name = upright(gear.name.clone(), gear.rarity.color());
+    let name = upright(gear.display_name(), gear.rarity.color());
     let mut lore: Vec<Text> = Vec::new();
     for (i, line) in gear.lore().into_iter().enumerate() {
         lore.push(upright(line, if i == 0 { gear.rarity.color() } else { 0x8FB4FF }));
     }
     let _ = stack.set_display(host, Some(&name), &lore);
-    Some(stack)
+    Some(())
 }
 
 /// The gear an item carries, if it's one of ours.
@@ -68,8 +74,144 @@ pub fn read(host: &dyn ServerHost, stack: &ItemStack) -> Option<Gear> {
         // A crafted wand or staff has no rolled affixes, but still channels spells.
         let id = stack.item().id(host);
         let base = loot::base(&id).filter(|b| b.class == loot::Class::Focus)?;
-        Some(Gear { base: base.id, rarity: Rarity::Common, level: 1, affixes: Vec::new(), name: base.name.into() })
+        let mut g = Gear::plain(base);
+        g.level = 1;
+        Some(g)
     })
+}
+
+/// The gear in a player's main hand and its slot: one of ours, or a plain vanilla weapon or
+/// armour piece the forge can work.
+pub fn held(host: &dyn ServerHost, player: PlayerRef) -> Option<(u32, Gear)> {
+    held_stack(host, player).map(|(slot, _, gear)| (slot, gear))
+}
+
+fn held_stack(host: &dyn ServerHost, player: PlayerRef) -> Option<(u32, ItemStack, Gear)> {
+    let slot = player.selected_slot(host)? as u32;
+    let stack = player.inventory_slots(host).unwrap_or_default().into_iter().find(|(s, _)| *s == slot)?.1;
+    let gear = read(host, &stack).or_else(|| loot::base(&stack.item().id(host)).map(Gear::plain))?;
+    Some((slot, stack, gear))
+}
+
+/// The forge: hone, reforge or imbue the gear in the player's hand, taking the price.
+pub fn work(host: &mut dyn ServerHost, player: PlayerRef, effect: crate::rpg::npc::dialogue::Effect) {
+    use crate::rpg::loot::forge;
+    use crate::rpg::npc::dialogue::Effect;
+    let refuse = |msg: &str| session::lock().notify(player.uuid(), session::Notice::Refused(msg.into()));
+    let Some((slot, mut stack, mut gear)) = held_stack(host, player) else {
+        refuse("Hold the piece you want worked.");
+        return;
+    };
+    let carried = quests::counts(host, player);
+    let have = |id: &str| carried.get(id).copied().unwrap_or(0);
+    let (coins, needs) = match effect {
+        Effect::Hone => match forge::hone_cost(&gear) {
+            Some((c, m, n)) => (c, Some((m, n))),
+            None => return refuse("It can't be honed further."),
+        },
+        Effect::Reforge => match forge::reforge_cost(&gear) {
+            Some(c) => (c, None),
+            None => return refuse("There's nothing on it to reforge."),
+        },
+        Effect::Imbue(i) if forge::can_imbue(&gear) => (forge::imbue_cost(&gear), Some(i.catalyst())),
+        _ => return refuse("That can't take an element."),
+    };
+    if let Some((item, n)) = needs
+        && have(item) < n
+    {
+        return refuse(&format!("You need {n} {}.", crate::rpg::economy::item_label(item)));
+    }
+    if !quests::charge(host, player, coins) {
+        return refuse("You can't afford that.");
+    }
+    if let Some((item, n)) = needs {
+        quests::take(host, player, item, n);
+    }
+    match effect {
+        Effect::Hone => {
+            forge::hone(&mut gear);
+        }
+        Effect::Reforge => {
+            forge::reforge(&mut gear, &mut session::lock().rng);
+        }
+        Effect::Imbue(i) => {
+            forge::imbue(&mut gear, i);
+        }
+        _ => {}
+    }
+    if write(host, &mut stack, &gear).is_some() {
+        let _ = player.set_inventory_slot(host, slot, Some(stack));
+    }
+    let _ = player.tell(host, crate::game::text::line([crate::game::text::bold(gear.display_name(), gear.rarity.color()), crate::game::text::colored(" comes out of the forge.", 0xA8A8A8)]));
+    let _ = player.play_sound(host, "minecraft:block.anvil.use", mod_api::SoundSource::Players, 0.7, 1.0);
+    if matches!(effect, Effect::Imbue(_)) {
+        let _ = player.play_sound(host, "minecraft:block.enchantment_table.use", mod_api::SoundSource::Players, 0.8, 0.9);
+    }
+}
+
+/// An imbued weapon struck: its element acts (queued from the damage hook, run with the host).
+pub fn imbued_hit(host: &mut dyn ServerHost, hit: session::ImbuedHit) {
+    use crate::rpg::loot::{Imbue, forge};
+    let (Some(fx), Some(px)) = (super::registry::effects(), super::registry::particles()) else { return };
+    let Some(target) = host.entity(hit.target) else { return };
+    let undead = target.kind(host).map(|k| k.id(host)).is_some_and(|k| super::spells::is_undead(&k));
+    let effect = forge::on_hit(hit.imbue, hit.damage, undead, hit.roll);
+    let at = target.position(host).map(|p| [p[0], p[1] + 1.0, p[2]]);
+    let level = target.level(host);
+    let burst = |host: &mut dyn ServerHost, key: mod_api::ParticleKey| {
+        if let (Some(level), Some(at)) = (level, at) {
+            level.send_particles(host, &mod_api::ParticleOptions::simple(key), None, at, [0.3, 0.4, 0.3], 0.02, 8);
+        }
+    };
+    if effect.fire_ticks > 0 {
+        target.set_remaining_fire_ticks(host, effect.fire_ticks);
+        burst(host, px.flame);
+    }
+    if let Some(living) = host.living(target) {
+        if effect.slow_ticks > 0 {
+            living.add_effect(host, &mod_api::ActiveEffect::new(fx.slowness, effect.slow_ticks, 1, false, true, true));
+            burst(host, px.snowflake);
+        }
+        if effect.poison_ticks > 0 {
+            living.add_effect(host, &mod_api::ActiveEffect::new(fx.poison, effect.poison_ticks, 0, false, true, true));
+        }
+    }
+    if hit.imbue == Imbue::Radiant && undead {
+        burst(host, px.end_rod);
+    }
+    if effect.heal > 0.0
+        && let Some(p) = host.player(hit.player)
+        && let Some(me) = host.living(p.entity())
+    {
+        me.heal(host, effect.heal);
+        burst(host, px.heart);
+    }
+    if effect.arc > 0.0
+        && let (Some(level), Some(at), Some(p)) = (level, at, host.player(hit.player))
+    {
+        // Arc to the nearest other foe within 5 blocks.
+        let near = level
+            .entities_in(host, [at[0] - 5.0, at[1] - 3.0, at[2] - 5.0], [at[0] + 5.0, at[1] + 3.0, at[2] + 5.0])
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|e| e.id() != hit.target && super::abilities::is_foe(host, *e))
+            .filter_map(|e| Some((e.position(host)?, e)))
+            .min_by(|a, b| {
+                let d = |p: [f64; 3]| (p[0] - at[0]).powi(2) + (p[2] - at[2]).powi(2);
+                d(a.0).total_cmp(&d(b.0))
+            });
+        if let Some((to, foe)) = near {
+            foe.set_invulnerable_time(host, 0);
+            foe.hurt(host, "minecraft:lightning_bolt", effect.arc, Some(p.entity()), Some(p.entity()));
+            let steps = 8;
+            for i in 0..=steps {
+                let t = i as f64 / steps as f64;
+                let point = [at[0] + (to[0] - at[0]) * t, at[1] + (to[1] + 1.0 - at[1]) * t, at[2] + (to[2] - at[2]) * t];
+                level.send_particles(host, &mod_api::ParticleOptions::simple(px.spark), None, point, [0.05; 3], 0.0, 1);
+            }
+            level.play_sound(host, "minecraft:entity.lightning_bolt.impact", to, mod_api::SoundSource::Players, 0.5, 1.6);
+        }
+    }
 }
 
 /// What a player's worn armour and held item add to the mod's stats.
