@@ -10,10 +10,11 @@ The realm is planned when a world is created: kingdoms, their capitals, towns, v
 
 | Key | Does |
 |---|---|
-| `Z` `X` `C` `V` `R` | Use ability bar slots 1-5 |
+| `Z` `X` `C` `V` `R` | Use the ability bar's five slots |
+| `G` | Next ability bar page (three pages of five) |
 | `K` | Character sheet: skills, levels and passives |
-| `L` | Ability bar: put abilities and spells in slots |
-| `P` | Spellbook |
+| `O` | Ability bar: put abilities and spells in slots, on any page |
+| `U` | Spellbook |
 | `J` or `M` | Map & Journal |
 | Right-click a person | Talk: news, directions, work (quests), trade |
 | Right-click a shrine's altar | Start a shrine trial |
@@ -23,7 +24,7 @@ All keys can be changed in Options > Controls > Horizon RPG. The ability bar bes
 ## A first hour
 
 1. Mine, chop, fight and farm: every skill levels as you do it (see [Skills](skills.md)). Level-ups unlock passives and abilities.
-2. You start with Leap and the Firebolt spell on your bar. Press `L` to arrange the bar.
+2. You start with Leap and the Firebolt spell on your bar. Press `O` to arrange the bar; `G` flips between its three pages.
 3. Walk into the village and right-click people. Ask "Need a hand with anything?" for quests; accepted quests appear in the journal (`J`) and on the map with a marker.
 4. Traders (blacksmiths, innkeepers, merchants, stallkeepers) buy and sell for coins.
 5. Open the map (`M`) to see where you've been, the roads, towns and the kingdom you're in. Capitals are always marked.

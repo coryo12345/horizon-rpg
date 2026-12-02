@@ -9,7 +9,7 @@
 | `/rpg` | anyone | help |
 | `/rpg skills [player]` | anyone | skill levels |
 | `/rpg popups <true|false>` | anyone | XP popups on the action bar |
-| `/rpg bar <slot> <ability|spell:key|none>` | anyone | set an ability bar slot (or use the `L` screen) |
+| `/rpg bar <slot> <ability|spell:key|none>` | anyone | set an ability bar slot, 1-15 (6-10 are page II, 11-15 page III; or use the `O` screen) |
 | `/rpg realm [place]` | anyone | kingdoms and nearby settlements, or the nearest places of a kind (shrine, delve, inn, ...) |
 | `/rpg delve` | anyone | the nearest delve, its boss and where it waits |
 | `/rpg npcs` | anyone | residents nearby and where they're heading |

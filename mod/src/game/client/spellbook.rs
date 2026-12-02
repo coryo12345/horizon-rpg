@@ -75,7 +75,7 @@ fn spell_row(draw: &mut dyn DrawContext, r: Rect, profile: &PlayerProfile, spell
     let slot = profile.bar.slots().iter().position(|s| s.as_deref() == Some(key.as_str()));
     let status = match (known, slot) {
         (false, _) => "Find a tome".to_string(),
-        (true, Some(i)) => format!("Slot {}", i + 1),
+        (true, Some(i)) => format!("Bar {}, slot {}", crate::rpg::abilities::page_name(i), i % crate::rpg::abilities::BAR_SLOTS + 1),
         (true, None) => "Click to equip".to_string(),
     };
     draw::text_right(draw, &status, r.right() - 2.0, r.y + 3.0, if slot.is_some() { GOLD } else { TEXT_DIM });

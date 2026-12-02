@@ -91,8 +91,8 @@ fn index() -> String {
 fn getting_started() -> String {
     let mut s = String::new();
     s.push_str("## Start in a new world\n\nThe realm is planned when a world is created: kingdoms, their capitals, towns, villages and hamlets, the roads between them and the places along the roads. Existing worlds don't get it. You spawn near a starter village.\n\n");
-    s.push_str("## Keys\n\n| Key | Does |\n|---|---|\n| `Z` `X` `C` `V` `R` | Use ability bar slots 1-5 |\n| `K` | Character sheet: skills, levels and passives |\n| `L` | Ability bar: put abilities and spells in slots |\n| `P` | Spellbook |\n| `J` or `M` | Map & Journal |\n| Right-click a person | Talk: news, directions, work (quests), trade |\n| Right-click a shrine's altar | Start a shrine trial |\n\nAll keys can be changed in Options > Controls > Horizon RPG. The ability bar beside the hotbar shows each slot's key.\n\n");
-    s.push_str("## A first hour\n\n1. Mine, chop, fight and farm: every skill levels as you do it (see [Skills](skills.md)). Level-ups unlock passives and abilities.\n2. You start with Leap and the Firebolt spell on your bar. Press `L` to arrange the bar.\n3. Walk into the village and right-click people. Ask \"Need a hand with anything?\" for quests; accepted quests appear in the journal (`J`) and on the map with a marker.\n4. Traders (blacksmiths, innkeepers, merchants, stallkeepers) buy and sell for coins.\n5. Open the map (`M`) to see where you've been, the roads, towns and the kingdom you're in. Capitals are always marked.\n6. Spell tomes drop from monsters (witches and evokers most); read one to learn its spell.\n7. When you're ready, find a delve (`/rpg realm delve`) and face its boss.\n\n");
+    s.push_str("## Keys\n\n| Key | Does |\n|---|---|\n| `Z` `X` `C` `V` `R` | Use the ability bar's five slots |\n| `G` | Next ability bar page (three pages of five) |\n| `K` | Character sheet: skills, levels and passives |\n| `O` | Ability bar: put abilities and spells in slots, on any page |\n| `U` | Spellbook |\n| `J` or `M` | Map & Journal |\n| Right-click a person | Talk: news, directions, work (quests), trade |\n| Right-click a shrine's altar | Start a shrine trial |\n\nAll keys can be changed in Options > Controls > Horizon RPG. The ability bar beside the hotbar shows each slot's key.\n\n");
+    s.push_str("## A first hour\n\n1. Mine, chop, fight and farm: every skill levels as you do it (see [Skills](skills.md)). Level-ups unlock passives and abilities.\n2. You start with Leap and the Firebolt spell on your bar. Press `O` to arrange the bar; `G` flips between its three pages.\n3. Walk into the village and right-click people. Ask \"Need a hand with anything?\" for quests; accepted quests appear in the journal (`J`) and on the map with a marker.\n4. Traders (blacksmiths, innkeepers, merchants, stallkeepers) buy and sell for coins.\n5. Open the map (`M`) to see where you've been, the roads, towns and the kingdom you're in. Capitals are always marked.\n6. Spell tomes drop from monsters (witches and evokers most); read one to learn its spell.\n7. When you're ready, find a delve (`/rpg realm delve`) and face its boss.\n\n");
     s.push_str("## Screens\n\nThe mod's screens share tabs down their left side: Character, Ability Bar, Spellbook, and Map & Journal.\n");
     s
 }
@@ -158,7 +158,7 @@ fn skills() -> String {
 }
 
 fn abilities() -> String {
-    let mut s = String::from("Abilities unlock as skills level, and go on the five-slot ability bar (arrange it with `L`). Newly unlocked abilities fill an empty slot if there is one. Each has a cooldown, shorter at higher skill levels.\n\n| Ability | Skill | Unlocks at | Cooldown (at unlock / 100) | What it does |\n|---|---|---|---|---|\n");
+    let mut s = String::from("Abilities unlock as skills level, and go on the ability bar (five slots a page, three pages; arrange it with `O`, flip pages with `G`). Newly unlocked abilities fill an empty slot if there is one. Each has a cooldown, shorter at higher skill levels.\n\n| Ability | Skill | Unlocks at | Cooldown (at unlock / 100) | What it does |\n|---|---|---|---|---|\n");
     for a in Ability::ALL {
         let _ = writeln!(
             s,
@@ -362,7 +362,7 @@ fn commands() -> String {
         ("/rpg", "anyone", "help"),
         ("/rpg skills [player]", "anyone", "skill levels"),
         ("/rpg popups <true|false>", "anyone", "XP popups on the action bar"),
-        ("/rpg bar <slot> <ability|spell:key|none>", "anyone", "set an ability bar slot (or use the `L` screen)"),
+        ("/rpg bar <slot> <ability|spell:key|none>", "anyone", "set an ability bar slot, 1-15 (6-10 are page II, 11-15 page III; or use the `O` screen)"),
         ("/rpg realm [place]", "anyone", "kingdoms and nearby settlements, or the nearest places of a kind (shrine, delve, inn, ...)"),
         ("/rpg delve", "anyone", "the nearest delve, its boss and where it waits"),
         ("/rpg npcs", "anyone", "residents nearby and where they're heading"),

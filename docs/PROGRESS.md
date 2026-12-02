@@ -341,6 +341,15 @@ balance, server guide), settlement walls and gates.
       names, lineup of every kind of person (child visibly small), bard music heard with note
       particles, bard's ballad, no invisibility at night, tavern crowd down to ~9.
 
+- [x] **Ability bar pages.** Three pages of five slots (`TOTAL_SLOTS` 15, slots numbered across
+      pages; old five-slot saves load onto page I). `G` flips pages (`Request::BarPage`, protocol
+      3; the page is saved in the profile, and the client shows the asked-for page at once);
+      the HUD shows a pip per page; the Ability Bar screen has I/II/III tabs; the character
+      sheet and spellbook say which page a slot is on; `/rpg bar` takes 1-15. Default keys moved
+      off vanilla's: Ability Bar `O` (was `L`, which opened Advancements) and Spellbook `U`
+      (was `P`, social interactions). **Verified in game:** Meteor on page II cast with `Z`
+      after `G`; the page survives a restart; tabs switch pages; `O` opens the screen.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

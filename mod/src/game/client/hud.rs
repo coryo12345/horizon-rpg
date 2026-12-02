@@ -2,7 +2,7 @@
 use super::draw::{self, TEXT};
 use super::state;
 use crate::game::registry;
-use crate::rpg::abilities::{BAR_SLOTS, TPS};
+use crate::rpg::abilities::{BAR_PAGES, BAR_SLOTS, TPS};
 use crate::rpg::actions::Action;
 use crate::rpg::ui::Rect;
 use mod_api::{ClientHost, GuiRenderPostEvent};
@@ -14,9 +14,9 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
     if event.gui_hidden || !host.playing() {
         return;
     }
-    let (profile, now, mana) = {
+    let (profile, now, mana, page) = {
         let s = state::lock();
-        (s.profile.clone(), s.now, s.mana)
+        (s.profile.clone(), s.now, s.mana, s.page())
     };
     let Some(profile) = profile else { return };
     let draw = &mut *event.batch;
@@ -32,8 +32,14 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
     if x0 + SLOT * BAR_SLOTS as f32 > w {
         return; // too narrow; the character sheet still shows the bar
     }
-    for slot in 0..BAR_SLOTS {
-        let r = Rect::new(x0 + slot as f32 * SLOT, y0, SLOT, SLOT + 2.0);
+    // Which page is showing: a pip per page above the bar, the showing one lit.
+    for p in 0..BAR_PAGES {
+        let lit = p == page;
+        draw.fill([x0 + 1.0 + p as f32 * 6.0, y0 - 4.0, 4.0, 2.0], if lit { 0xFFF2C14E } else { 0xA0505050 });
+    }
+    for key in 0..BAR_SLOTS {
+        let slot = page * BAR_SLOTS + key;
+        let r = Rect::new(x0 + key as f32 * SLOT, y0, SLOT, SLOT + 2.0);
         draw.fill(r.arr(), 0xB0101010);
         draw::border(draw, r, 0xFF3A3328);
         let action = profile.bar.get(slot).and_then(Action::parse);
@@ -51,7 +57,7 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
                 draw::text_centered(draw, &secs.to_string(), r.x + r.w / 2.0 + 2.0, r.y + 11.0, TEXT);
             }
         }
-        let label = super::keys::slot_label(host, slot);
+        let label = super::keys::slot_label(host, key);
         draw.text(&label, [r.x + 2.0, r.y + 1.0], 0xFFB8AE90, true);
     }
 }

@@ -16,6 +16,8 @@ pub struct LoadoutLayout {
     pub panel: Rect,
     pub header: Rect,
     pub slots: Vec<Rect>,
+    /// The bar's page tabs (I, II, III), in a row left of the slots.
+    pub pages: Vec<Rect>,
     /// Where tiles go (each section's caption takes a line).
     pub grid: Rect,
     pub detail: Rect,
@@ -32,10 +34,12 @@ impl LoadoutLayout {
         let x0 = (inner.x + (inner.w - row_w) / 2.0).floor();
         let top = header.bottom() + 2.0;
         let slots = (0..slots).map(|i| Rect::new(x0 + i as f32 * (SLOT + SLOT_GAP), top, SLOT, SLOT)).collect();
+        let n = crate::rpg::abilities::BAR_PAGES;
+        let pages = (0..n).map(|i| Rect::new(x0 - 2.0 * SLOT_GAP - 18.0 * (n - i) as f32 + 2.0, top + 5.0, 16.0, 16.0)).collect();
         let detail = Rect::new(inner.x, inner.bottom() - DETAIL_H, inner.w, DETAIL_H);
         let grid_top = top + SLOT + 6.0;
         let grid = Rect::new(inner.x, grid_top, inner.w, detail.y - 4.0 - grid_top);
-        Self { panel, header, slots, grid, detail }
+        Self { panel, header, slots, pages, grid, detail }
     }
 
     /// Tiles per row.
@@ -64,6 +68,10 @@ impl LoadoutLayout {
     pub fn slot_at(&self, p: [f32; 2]) -> Option<usize> {
         self.slots.iter().position(|r| r.contains(p))
     }
+
+    pub fn page_at(&self, p: [f32; 2]) -> Option<usize> {
+        self.pages.iter().position(|r| r.contains(p))
+    }
 }
 
 /// The side tabs that switch between the mod's pages: a column left of the panel.
@@ -84,6 +92,8 @@ mod tests {
         let last = secs[1].1.last().unwrap();
         assert!(last.bottom() <= l.detail.y, "{} > {}", last.bottom(), l.detail.y);
         assert_eq!(l.slot_at([l.slots[2].x + 1.0, l.slots[2].y + 1.0]), Some(2));
+        assert_eq!(l.page_at([l.pages[1].x + 1.0, l.pages[1].y + 1.0]), Some(1));
+        assert!(l.pages[0].x > l.panel.x && l.pages.last().unwrap().right() < l.slots[0].x);
         let t = tabs(l.panel, 4);
         assert!(t[0].x >= 0.0 && t[3].bottom() <= 240.0);
     }

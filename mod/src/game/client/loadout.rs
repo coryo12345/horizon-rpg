@@ -1,4 +1,4 @@
-//! The loadout page (`L`, or the tab): every ability and spell, and the five bar slots. Click a
+//! The loadout page (`O`, or the tab): every ability and spell, and the bar's slots (a page at a time). Click a
 //! tile to pick it up, then a slot to put it there; click a filled slot to pick its action up;
 //! right-click a slot to empty it.
 use super::draw::{self, GOLD, ROW_HOVER, TEXT, TEXT_DIM};
@@ -20,25 +20,40 @@ fn sections() -> [(&'static str, Vec<Action>); 2] {
 
 pub fn render(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]) {
     let layout = LoadoutLayout::new(draw.size(), BAR_SLOTS);
-    let (profile, picked) = {
+    let (profile, picked, page) = {
         let s = state::lock();
-        (s.profile.clone().unwrap_or_default(), s.loadout_picked.clone())
+        (s.profile.clone().unwrap_or_default(), s.loadout_picked.clone(), s.page())
     };
     draw.fill([0.0, 0.0, draw.size()[0], draw.size()[1]], 0x70000000);
     draw::panel(draw, layout.panel);
     let h = layout.header;
     draw::text(draw, "Ability Bar", [h.x + 2.0, h.y + 3.0], GOLD);
-    let hint = if picked.is_some() { "Click a slot to place it (right-click empties a slot)" } else { "Pick an ability or spell, then a slot" };
-    draw::text_right(draw, hint, h.right() - 2.0, h.y + 4.0, TEXT_DIM);
+    let hint = if layout.pages.iter().any(|r| r.contains(mouse)) {
+        let key = super::keys::label(host, super::keys::NEXT_PAGE).unwrap_or_else(|| "G".into());
+        format!("Bar page {} of {}: {key} switches pages as you play", page + 1, crate::rpg::abilities::BAR_PAGES)
+    } else if picked.is_some() {
+        "Click a slot to place it (right-click empties a slot)".to_string()
+    } else {
+        "Pick an ability or spell, then a slot".to_string()
+    };
+    draw::text_right(draw, &hint, h.right() - 2.0, h.y + 4.0, TEXT_DIM);
     draw.fill([h.x, h.bottom() - 4.0, h.w, 1.0], argb(0x90, 0xB89B5E));
 
     let mut hovered: Option<Action> = None;
-    // The bar.
+    // The bar's pages.
+    for (p, r) in layout.pages.iter().enumerate() {
+        let current = p == page;
+        draw.fill(r.arr(), if current { 0xF0403018 } else if r.contains(mouse) { 0xE0201A10 } else { 0xC0101010 });
+        draw::border(draw, *r, if current { 0xFFF2C14E } else { 0xFF4A3F2A });
+        draw::text_centered(draw, ["I", "II", "III"].get(p).copied().unwrap_or("?"), r.x + r.w / 2.0, r.y + 4.0, if current { GOLD } else { TEXT_DIM });
+    }
+    // The bar (the showing page).
     for (i, r) in layout.slots.iter().enumerate() {
+        let slot = page * BAR_SLOTS + i;
         let over = r.contains(mouse);
         draw.fill(r.arr(), if over { 0xC0302818 } else { 0xB0101010 });
         draw::border(draw, *r, if over && picked.is_some() { 0xFFF2C14E } else { 0xFF6B5A3A });
-        if let Some(a) = profile.bar.get(i).and_then(Action::parse) {
+        if let Some(a) = profile.bar.get(slot).and_then(Action::parse) {
             if let Some(icon) = registry::action_icon(a) {
                 draw.item(icon, [r.x + 5.0, r.y + 5.0], 16.0);
             }
@@ -108,7 +123,12 @@ pub fn click(mouse: [f32; 2], right: bool) -> bool {
     let mut s = state::lock();
     let layout = LoadoutLayout::new(s.screen_size, BAR_SLOTS);
     let profile = s.profile.clone().unwrap_or_default();
-    if let Some(slot) = layout.slot_at(mouse) {
+    if let Some(p) = layout.page_at(mouse) {
+        s.show_page(p);
+        return true;
+    }
+    if let Some(key) = layout.slot_at(mouse) {
+        let slot = s.page() * BAR_SLOTS + key;
         let current = profile.bar.get(slot).map(str::to_string);
         if right {
             s.outbox.push(Request::SetSlot { slot: slot as u8, action: None });
@@ -141,8 +161,8 @@ pub fn click(mouse: [f32; 2], right: bool) -> bool {
 /// The page tabs beside the panel, shared by the mod's pages.
 pub const TABS: [(super::state::Page, &str, &str); 4] = [
     (super::state::Page::Character, "minecraft:experience_bottle", "Character (K)"),
-    (super::state::Page::Loadout, "minecraft:blaze_powder", "Ability Bar (L)"),
-    (super::state::Page::Spellbook, "minecraft:enchanted_book", "Spellbook (P)"),
+    (super::state::Page::Loadout, "minecraft:blaze_powder", "Ability Bar (O)"),
+    (super::state::Page::Spellbook, "minecraft:enchanted_book", "Spellbook (U)"),
     (super::state::Page::Journal, "minecraft:map", "Map & Journal (J / M)"),
 ];
 

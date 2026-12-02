@@ -2,7 +2,7 @@
 use super::players;
 use super::session;
 use super::text::{self, GOLD, GREY, RED, WHITE};
-use crate::rpg::abilities::{Ability, BAR_SLOTS};
+use crate::rpg::abilities::{Ability, TOTAL_SLOTS};
 use crate::rpg::actions::Action;
 use crate::rpg::magic::Spell;
 use crate::rpg::skills::{Skill, curve::MAX_LEVEL};
@@ -149,8 +149,8 @@ fn bar(cmd: &CommandInvocation, source: Option<PlayerRef>) -> Vec<Text> {
         return help();
     };
     let slot = *slot - 1;
-    if !(0..BAR_SLOTS as i32).contains(&slot) {
-        return vec![text::colored(format!("Slots are 1 to {BAR_SLOTS}."), RED)];
+    if !(0..TOTAL_SLOTS as i32).contains(&slot) {
+        return vec![text::colored(format!("Slots are 1 to {TOTAL_SLOTS} (6 to 10 are page II, 11 to 15 page III)."), RED)];
     }
     let key = key.to_lowercase();
     let mut sessions = session::lock();

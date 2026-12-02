@@ -2,7 +2,7 @@
 
 > Generated from the mod's data by `core-tests/examples/wiki.rs`. Don't edit by hand: change the code or the generator and re-run it.
 
-Abilities unlock as skills level, and go on the five-slot ability bar (arrange it with `L`). Newly unlocked abilities fill an empty slot if there is one. Each has a cooldown, shorter at higher skill levels.
+Abilities unlock as skills level, and go on the ability bar (five slots a page, three pages; arrange it with `O`, flip pages with `G`). Newly unlocked abilities fill an empty slot if there is one. Each has a cooldown, shorter at higher skill levels.
 
 | Ability | Skill | Unlocks at | Cooldown (at unlock / 100) | What it does |
 |---|---|---|---|---|

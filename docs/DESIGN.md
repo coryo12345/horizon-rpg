@@ -318,10 +318,12 @@ Quest = Giver(tags) + Motive + Objective(s) + Reward + Text
 
 | Key (default) | Action |
 |---|---|
-| `Z X C V R` | ability bar slots 1–5 |
+| `Z X C V R` | ability bar slots 1–5 (of the page showing) |
+| `G` | next ability bar page (three pages) |
+| `O` | Ability bar setup |
 | `K` | Character: skills, stats, ability bar setup |
 | `J` | Journal: quests |
-| `P` | Spellbook |
+| `U` | Spellbook (not `P`/`L`: vanilla's social and advancements keys) |
 | right-click NPC | Dialogue |
 
 HUD: mana bar, ability bar with cooldowns, XP gain popups ("+12 Mining"), level-up toasts,

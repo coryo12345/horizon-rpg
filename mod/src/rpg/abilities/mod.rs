@@ -5,7 +5,7 @@
 //! bar later as another kind of [`Action`].
 pub mod bar;
 
-pub use bar::{AbilityBar, BAR_SLOTS, Cooldowns};
+pub use bar::{AbilityBar, BAR_PAGES, BAR_SLOTS, Cooldowns, TOTAL_SLOTS, page_name};
 
 use crate::rpg::skills::{Skill, SkillSet};
 

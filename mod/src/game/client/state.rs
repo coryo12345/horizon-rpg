@@ -54,6 +54,22 @@ pub struct ClientState {
     pub carried: Vec<(String, u32)>,
     /// The local player's position.
     pub position: [f64; 3],
+    /// A bar page asked for and not yet confirmed by the synced profile.
+    pub bar_page: Option<usize>,
+}
+
+impl ClientState {
+    /// The ability bar page showing: the one just asked for, or the profile's.
+    pub fn page(&self) -> usize {
+        self.bar_page.or_else(|| self.profile.as_ref().map(|p| p.bar.page())).unwrap_or(0)
+    }
+
+    /// Shows a bar page (and asks the server to remember it).
+    pub fn show_page(&mut self, page: usize) {
+        let page = page % crate::rpg::abilities::BAR_PAGES;
+        self.bar_page = Some(page);
+        self.outbox.push(Request::BarPage { page: page as u8 });
+    }
 }
 
 static STATE: Mutex<ClientState> = Mutex::new(ClientState {
@@ -75,6 +91,7 @@ static STATE: Mutex<ClientState> = Mutex::new(ClientState {
     loadout_picked: None,
     carried: Vec::new(),
     position: [0.0; 3],
+    bar_page: None,
 });
 
 pub fn lock() -> MutexGuard<'static, ClientState> {
@@ -102,6 +119,9 @@ pub fn refresh_profile(host: &mut dyn ClientHost) {
     let mut s = lock();
     s.carried = carried;
     s.position = position;
+    if s.bar_page.is_some() && s.bar_page == profile.as_ref().map(|p| p.bar.page()) {
+        s.bar_page = None;
+    }
     s.profile = profile;
     s.mana = mana;
     s.now = now;

@@ -2,12 +2,12 @@
 //! bytes on one channel per direction; everything about their meaning lives here.
 //!
 //! Clients only *ask*: the server validates every request against its own state.
-use crate::rpg::abilities::BAR_SLOTS;
+use crate::rpg::abilities::{BAR_PAGES, TOTAL_SLOTS};
 use crate::rpg::util::codec::{Codec, DecodeError, DecodeResult, Reader, Writer};
 
 /// Bumped when a message's meaning changes incompatibly. Part of the channel's version, so
 /// mismatched clients are refused at join with a clear reason.
-pub const PROTOCOL: &str = "2";
+pub const PROTOCOL: &str = "3";
 
 /// Client → server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,6 +28,8 @@ pub enum Request {
     Buy { entity: u32, line: u8 },
     /// Sell one (or all) of an item to a trader.
     Sell { entity: u32, item: String, all: bool },
+    /// Show this page of the ability bar.
+    BarPage { page: u8 },
 }
 
 mod tag {
@@ -39,6 +41,7 @@ mod tag {
     pub const PIN_QUEST: u8 = 6;
     pub const BUY: u8 = 7;
     pub const SELL: u8 = 8;
+    pub const BAR_PAGE: u8 = 9;
 }
 
 impl Codec for Request {
@@ -81,13 +84,17 @@ impl Codec for Request {
                 w.str(item);
                 w.bool(*all);
             }
+            Request::BarPage { page } => {
+                w.u8(tag::BAR_PAGE);
+                w.u8(*page);
+            }
         }
     }
 
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         let slot = |r: &mut Reader<'_>| -> DecodeResult<u8> {
             let s = r.u8()?;
-            if (s as usize) < BAR_SLOTS { Ok(s) } else { Err(DecodeError::Invalid("bar slot")) }
+            if (s as usize) < TOTAL_SLOTS { Ok(s) } else { Err(DecodeError::Invalid("bar slot")) }
         };
         match r.u8()? {
             tag::USE_SLOT => Ok(Request::UseSlot { slot: slot(r)? }),
@@ -98,6 +105,10 @@ impl Codec for Request {
             tag::PIN_QUEST => Ok(Request::PinQuest { index: r.u8()? }),
             tag::BUY => Ok(Request::Buy { entity: r.varint()? as u32, line: r.u8()? }),
             tag::SELL => Ok(Request::Sell { entity: r.varint()? as u32, item: r.str()?, all: r.bool()? }),
+            tag::BAR_PAGE => match r.u8()? {
+                p if (p as usize) < BAR_PAGES => Ok(Request::BarPage { page: p }),
+                _ => Err(DecodeError::Invalid("bar page")),
+            },
             _ => Err(DecodeError::Invalid("request tag")),
         }
     }
@@ -119,6 +130,8 @@ mod tests {
             Request::PinQuest { index: 0 },
             Request::Buy { entity: 9, line: 3 },
             Request::Sell { entity: 9, item: "minecraft:wheat".into(), all: true },
+            Request::UseSlot { slot: 14 },
+            Request::BarPage { page: 2 },
         ] {
             assert_eq!(Request::from_bytes(&req.to_bytes()).unwrap(), req);
         }
@@ -126,7 +139,8 @@ mod tests {
 
     #[test]
     fn rejects_bad_input() {
-        assert!(Request::from_bytes(&[tag::USE_SLOT, 9]).is_err());
+        assert!(Request::from_bytes(&[tag::USE_SLOT, 15]).is_err());
+        assert!(Request::from_bytes(&[tag::BAR_PAGE, 3]).is_err());
         assert!(Request::from_bytes(&[200]).is_err());
         assert!(Request::from_bytes(&[]).is_err());
     }

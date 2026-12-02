@@ -4,7 +4,7 @@ use super::log::rpg_warn;
 use super::pulses::{self, Pulse};
 use super::registry;
 use super::session::{self, Notice, PendingSpawn};
-use crate::rpg::abilities::{Ability, BAR_SLOTS};
+use crate::rpg::abilities::{Ability, TOTAL_SLOTS};
 use crate::rpg::actions::{self, Action, Activated};
 use crate::rpg::skills::Skill;
 use crate::rpg::net::Request;
@@ -23,6 +23,7 @@ pub fn on_request(host: &mut dyn ServerHost, player: PlayerRef, request: Request
     match request {
         Request::UseSlot { slot } => use_slot(host, player, slot as usize),
         Request::Dialogue { .. } | Request::AbandonQuest { .. } | Request::PinQuest { .. } | Request::Buy { .. } | Request::Sell { .. } => {}
+        Request::BarPage { page } => edit_bar(player, |profile| profile.bar.set_page(page as usize)),
         Request::SetSlot { slot, action } => edit_bar(player, |profile| {
             if let Some(key) = &action
                 && !Action::parse(key).is_some_and(|a| a.available(profile))
@@ -67,7 +68,7 @@ fn now(host: &dyn ServerHost, player: PlayerRef) -> u64 {
 }
 
 fn use_slot(host: &mut dyn ServerHost, player: PlayerRef, slot: usize) {
-    if slot >= BAR_SLOTS || matches!(player.game_mode(host), Some(mod_api::GameMode::Spectator)) {
+    if slot >= TOTAL_SLOTS || matches!(player.game_mode(host), Some(mod_api::GameMode::Spectator)) {
         return;
     }
     let now = now(host, player);

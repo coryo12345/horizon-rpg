@@ -45,8 +45,9 @@ Progress and details: [docs/PROGRESS.md](docs/PROGRESS.md). Design:
 |---|---|
 | `Z X C V R` | Ability bar slots 1–5 |
 | `K` | Character sheet (skills and passives) |
-| `L` | Ability bar: put abilities and spells in slots |
-| `P` | Spellbook |
+| `O` | Ability bar: put abilities and spells in slots |
+| `G` | Next ability bar page (three pages of five slots) |
+| `U` | Spellbook |
 | `J` / `M` | Map & Journal |
 | Right-click an NPC | Talk (quests, trade, rumours, directions) |
 | Right-click a shrine's altar | Start its trial |

@@ -126,7 +126,7 @@ fn detail(
             let slot = profile.bar.slots().iter().position(|s| s.as_deref() == Some(ability.key()));
             let status = match (unlocked, slot) {
                 (false, _) => format!("Unlocks at Lv {}", ability.unlock_level()),
-                (true, Some(i)) => format!("Key {}", keys.get(i).map_or("?", String::as_str)),
+                (true, Some(i)) => format!("Key {} ({})", keys.get(i % crate::rpg::abilities::BAR_SLOTS).map_or("?", String::as_str), crate::rpg::abilities::page_name(i)),
                 (true, None) => "Click to equip".to_string(),
             };
             draw::text_right(draw, &status, row.right() - 2.0, row.y + 1.0, if slot.is_some() { GOLD } else { TEXT_DIM });
