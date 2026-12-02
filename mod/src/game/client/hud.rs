@@ -22,6 +22,7 @@ pub fn render(host: &dyn ClientHost, event: &mut GuiRenderPostEvent<'_>) {
     let draw = &mut *event.batch;
     super::journal::tracker(draw);
     super::atlas::banner(draw, now);
+    super::journal::chapter_banner(draw, &profile, now);
     let [w, h] = draw.size();
     if let Some(mana) = mana {
         mana_bar(draw, w, h, mana);

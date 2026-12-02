@@ -90,6 +90,7 @@ pub fn on_tick_end(host: &mut dyn ServerHost) {
     super::gear::on_tick(host);
     super::delves::on_tick(host);
     super::trials::on_tick(host);
+    super::story::on_tick(host);
     send_maps(host);
 
     let mut work = Vec::new();
@@ -166,6 +167,7 @@ fn show_notices(host: &mut dyn ServerHost, uuid: u128, notices: &[Notice], profi
     for n in notices {
         if let Notice::Quest(a) = n
             && a.complete()
+            && !a.next.is_empty()
         {
             let line = text::line([
                 text::bold("Objective complete: ", GOLD),

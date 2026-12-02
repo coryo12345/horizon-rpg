@@ -302,6 +302,41 @@ def whistle():
     return img
 
 
+def crown_shard():
+    """A curved sliver of black iron from a broken crown: one jagged tine, a pale violet glow
+    along its inner edge."""
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+    iron, iron_hi, iron_dark = (0x2E, 0x2A, 0x34), (0x5E, 0x58, 0x6A), (0x14, 0x12, 0x18)
+    glow, glow_hi = (0x9A, 0x6A, 0xD8), (0xE0, 0xD0, 0xFF)
+
+    def put(x, y, c):
+        if 0 <= x < 16 and 0 <= y < 16:
+            px[x, y] = (*c, 255)
+
+    # The band: an arc from lower left to the right, two pixels thick.
+    band = [(2, 12), (3, 12), (4, 11), (5, 11), (6, 11), (7, 10), (8, 10), (9, 10), (10, 9), (11, 9), (12, 8), (13, 7)]
+    for x, y in band:
+        put(x, y, iron)
+        put(x, y + 1, iron_dark)
+        put(x, y - 1, iron_hi if x % 3 else iron)
+    # A tine rising from the band, jagged where it broke.
+    for i, (x, y) in enumerate([(8, 8), (8, 7), (9, 6), (9, 5), (10, 4), (10, 3)]):
+        put(x, y, iron_hi if i % 2 else iron)
+        put(x - 1, y, iron_dark)
+    put(11, 2, iron_hi)
+    # The broken ends.
+    for x, y in [(1, 13), (14, 6), (14, 7), (13, 6)]:
+        put(x, y, iron_dark)
+    # The glow along the inside of the curve.
+    for x, y in [(4, 10), (6, 10), (9, 9), (11, 8)]:
+        put(x, y, glow)
+    for x, y in [(5, 10), (10, 8)]:
+        put(x, y, glow_hi)
+    put(10, 5, glow)
+    return img
+
+
 def main():
     out = ASSETS / "textures" / "item"
     out.mkdir(parents=True, exist_ok=True)
@@ -318,6 +353,8 @@ def main():
     item_files("wand")
     rod(11, (0x4A, 0xA8, 0xF0), (0xE0, 0xF8, 0xFF), True).save(out / "staff.png")
     item_files("staff")
+    crown_shard().save(out / "crown_shard.png")
+    item_files("crown_shard")
     ent = ASSETS / "textures" / "entity"
     ent.mkdir(parents=True, exist_ok=True)
     noise_tex(238, 5, 1).save(ent / "npc_skin.png")

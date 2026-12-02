@@ -96,6 +96,7 @@ impl Hooks for Mod {
         game::players::on_server_stopped();
         game::npc::on_server_stopped();
         game::delves::on_server_stopped();
+        game::story::on_server_stopped();
         game::trials::on_server_stopped();
         game::pulses::on_server_stopped();
         game::mounts::on_server_stopped();
@@ -125,6 +126,7 @@ impl Hooks for Mod {
         game::npc::on_death(host, event);
         game::quests::on_death(host, event);
         game::delves::on_death(host, event);
+        game::story::on_death(host, event);
         game::mounts::on_death(host, event.entity);
         Flow::Continue
     }

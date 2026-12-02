@@ -104,7 +104,11 @@ pub fn plan_on_grid(seed: u64, grid: &TerrainGrid, config: &PlanConfig) -> World
     }
 
     let roads = plan_roads(grid, &kingdoms, &settlements);
-    let pois = plan_pois(&root, grid, &owner, &kingdoms, &settlements, &roads);
+    let mut pois = plan_pois(&root, grid, &owner, &kingdoms, &settlements, &roads);
+    if let Some(pos) = place_citadel(&root, grid, &settlements, &roads, &pois) {
+        let kingdom = grid.cell_of(pos).and_then(|c| owner[grid.idx(c)]);
+        pois.push(Poi { id: pois.len() as u16, kind: PoiKind::Citadel, pos, road: None, kingdom });
+    }
     let land = super::plan::Land {
         origin: grid.origin,
         cell: grid.cell,
@@ -391,6 +395,41 @@ fn plan_pois(
         }
     }
     pois
+}
+
+/// Where the Hollow Citadel stands: dry, level ground in the wilds, as far from every
+/// settlement as the realm allows, away from the roads and well inside the planned area.
+fn place_citadel(root: &Rng, grid: &TerrainGrid, settlements: &[Settlement], roads: &[Road], pois: &[Poi]) -> Option<[i32; 2]> {
+    let mut rng = root.fork("citadel");
+    let reach = grid.origin[0].unsigned_abs() as f64;
+    let road_points: Vec<[i32; 2]> = roads.iter().flat_map(|r| r.path.iter().step_by(4).copied()).collect();
+    let mut best: Option<([i32; 2], f64)> = None;
+    for z in 0..grid.size {
+        for x in 0..grid.size {
+            let c = [x, z];
+            let pos = grid.center(c);
+            let from_origin = dist(pos, [0, 0]);
+            if from_origin < reach * 0.35 || from_origin > reach * 0.8 {
+                continue;
+            }
+            // Level and dry all around (the walls span three cells).
+            if grid.is_water(c) || grid.slope(c) > 6 || grid.neighbours(c).any(|n| grid.is_water(n) || grid.slope(n) > 10) {
+                continue;
+            }
+            let lonely = settlements.iter().map(|s| dist(s.center, pos) - s.radius as f64).fold(f64::MAX, f64::min);
+            if lonely < 200.0 {
+                continue;
+            }
+            if road_points.iter().any(|p| dist(*p, pos) < 70.0) || pois.iter().any(|p| dist(p.pos, pos) < 110.0) {
+                continue;
+            }
+            let score = lonely.min(700.0) - grid.slope(c) as f64 * 8.0 + rng.range_f64(0.0, 40.0);
+            if best.is_none_or(|(_, b)| score > b) {
+                best = Some((pos, score));
+            }
+        }
+    }
+    best.map(|(p, _)| p)
 }
 
 fn owner_changes_near(grid: &TerrainGrid, owner: &[Option<u16>], c: [usize; 2]) -> bool {

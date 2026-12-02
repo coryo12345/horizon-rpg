@@ -158,6 +158,7 @@ fn place_color(k: PoiKind) -> u32 {
         PoiKind::Ruin => 0x9A7A9A,
         PoiKind::Farmstead => 0xC0E060,
         PoiKind::Dungeon => 0xB040F0,
+        PoiKind::Citadel => 0x8A1010,
         _ => 0xFFFFFF,
     }
 }
@@ -202,10 +203,22 @@ pub fn render(draw: &mut dyn DrawContext, mouse: [f32; 2]) {
         } else if r.contains(mouse) {
             draw.fill(r.arr(), ROW_HOVER);
         }
-        let done = a.done(&have);
+        // A letter or a meeting is "done" only once its person is found: not ready before.
+        let errand = matches!(a.quest.objective, crate::rpg::quest::Objective::Deliver { .. } | crate::rpg::quest::Objective::Meet { .. });
+        let done = a.done(&have) && !errand;
         let title = fit(draw, &a.quest.title, r.w - 4.0);
-        draw.text(&title, [r.x + 2.0, r.y + 1.0], if done { 0xFF7FE07F } else { TEXT }, true);
-        let sub = if done { "Ready to hand in".to_string() } else if log.pinned == Some(i as u8) { "Tracked".into() } else { a.quest.giver_at.name.clone() };
+        let story = a.quest.story.is_some();
+        draw.text(&title, [r.x + 2.0, r.y + 1.0], if done && !story { 0xFF7FE07F } else if story { super::journal::STORY } else { TEXT }, true);
+        let sub = if story {
+            profile.story.chapter.clone()
+        } else if done {
+            "Ready to hand in".to_string()
+        } else if log.pinned == Some(i as u8) {
+            "Tracked".into()
+        } else {
+            a.quest.giver_at.name.clone()
+        };
+        let sub = fit(draw, &sub, r.w - 4.0);
         draw.text(&sub, [r.x + 2.0, r.y + 10.0], if log.pinned == Some(i as u8) && !done { GOLD } else { TEXT_DIM }, false);
     }
     if let Some(a) = log.active.get(selected) {
@@ -348,7 +361,8 @@ pub fn render(draw: &mut dyn DrawContext, mouse: [f32; 2]) {
             let big = i == selected;
             let size = if big { 6.0 } else { 4.0 };
             draw.fill([s[0] - size / 2.0 - 1.0, s[1] - size / 2.0 - 1.0, size + 2.0, size + 2.0], 0xFF000000);
-            draw.fill([s[0] - size / 2.0, s[1] - size / 2.0, size, size], if a.done(&have) { 0xFF7FE07F } else { 0xFFF2C14E });
+            let color = if a.quest.story.is_some() { super::journal::STORY } else if a.done(&have) { 0xFF7FE07F } else { 0xFFF2C14E };
+            draw.fill([s[0] - size / 2.0, s[1] - size / 2.0, size, size], color);
             if big {
                 draw.text("!", [s[0] - 1.0, s[1] - 12.0], 0xFFF2C14E, true);
             }

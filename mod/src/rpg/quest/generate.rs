@@ -233,6 +233,7 @@ fn make(
         giver_at,
         objective,
         reward,
+        story: None,
     })
 }
 
@@ -255,7 +256,8 @@ fn reward(giver: &Npc, s: &Settlement, objective: &Objective, value: f64, rng: &
     let skill = match objective {
         Objective::Gather { item, .. } => gather_skill(item),
         Objective::Hunt { .. } => Some(*rng.pick(&[Skill::Swords, Skill::Axes, Skill::Archery, Skill::Defense]).unwrap_or(&Skill::Swords)),
-        Objective::Explore { .. } | Objective::Deliver { .. } => Some(Skill::Acrobatics),
+        Objective::Explore { .. } | Objective::Deliver { .. } | Objective::Meet { .. } => Some(Skill::Acrobatics),
+        Objective::Slay { .. } | Objective::Trial { .. } => Some(Skill::Defense),
         // The practice was the point; the reward is coin.
         Objective::Practice { .. } => None,
     };

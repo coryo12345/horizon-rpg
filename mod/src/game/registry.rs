@@ -10,6 +10,9 @@ use std::sync::OnceLock;
 /// The riding whistle item.
 pub const WHISTLE: &str = "rpg:whistle";
 
+/// A shard of the Hollow Crown (the main story's keepsake).
+pub const CROWN_SHARD: &str = "rpg:crown_shard";
+
 /// Status effects the mod applies.
 pub struct Effects {
     pub haste: EffectKey,
@@ -124,7 +127,7 @@ pub fn register(r: &mut dyn Registrar) {
     let tomes = School::ALL.iter().map(|s| r.item_key(&s.tome_item())).collect();
     let mut items = HashMap::new();
     let ids = crate::rpg::economy::ITEMS.iter().map(|i| i.id).chain(crate::rpg::economy::COINS.iter().map(|(id, _)| *id));
-    let extra = [WHISTLE, "minecraft:paper", "minecraft:writable_book", "minecraft:compass", "minecraft:blaze_powder", "minecraft:enchanted_book", "minecraft:map", "minecraft:filled_map"];
+    let extra = [WHISTLE, CROWN_SHARD, "minecraft:paper", "minecraft:writable_book", "minecraft:compass", "minecraft:blaze_powder", "minecraft:enchanted_book", "minecraft:map", "minecraft:filled_map"];
     for id in ids.chain(extra) {
         items.insert(id.to_string(), r.item_key(id));
     }

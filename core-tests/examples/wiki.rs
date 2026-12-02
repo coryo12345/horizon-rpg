@@ -38,6 +38,7 @@ fn main() {
         Page { file: "gear", title: "Gear and Loot", body: gear() },
         Page { file: "items", title: "Items and Crafting", body: items() },
         Page { file: "economy", title: "Coins and Trading", body: economy_page() },
+        Page { file: "story", title: "The Main Story", body: story() },
         Page { file: "quests", title: "Quests", body: quests() },
         Page { file: "world", title: "The Realm", body: world() },
         Page { file: "adventure", title: "Delves, Bosses and Trials", body: adventure() },
@@ -80,6 +81,7 @@ fn index() -> String {
         ("gear", "Gear and Loot", "rarities, affixes and where gear drops"),
         ("items", "Items and Crafting", "the mod's items and recipes"),
         ("economy", "Coins and Trading", "coins, prices and shops"),
+        ("story", "The Main Story", "The Hollow Crown: a long tale told across the whole realm"),
         ("quests", "Quests", "who asks for what, and rewards"),
         ("world", "The Realm", "kingdoms, settlements, roads, places, the map"),
         ("adventure", "Delves, Bosses and Trials", "dungeons, bosses and shrine trials"),
@@ -90,6 +92,43 @@ fn index() -> String {
         ("commands", "Commands and Settings", "chat commands and the server settings file"),
     ] {
         let _ = writeln!(s, "- [{title}]({file}.md): {what}");
+    }
+    s
+}
+
+fn story() -> String {
+    use rpg_core_tests::rpg::story::{Saga, Tier};
+    use rpg_core_tests::rpg::world::index::PlanIndex;
+    use rpg_core_tests::rpg::world::planner::{PlanConfig, plan};
+    use rpg_core_tests::rpg::world::terrain::FakeTerrain;
+    let mut s = String::new();
+    s.push_str("**The Hollow Crown** is the mod's main story: a long chain of quests that takes you across the whole realm and ends at a fortress built for it. It starts by itself a few seconds after you first enter a world. Every world tells it with its own places and people (its kingdoms, capitals, delves, ruins and residents, by name), so no two tellings are the same; the shape of the tale is fixed.\n\n");
+    s.push_str("Long ago one emperor ruled the land. Afraid of death, he poured his soul into a crown of black iron and became the Hollow King, and his dead marched for him. The founders of the kingdoms broke the crown, one shard to each, and sealed him in his citadel. Now ash falls from a clear sky, the dead walk again, and a Herald hunts the shards to remake the crown.\n\n");
+    s.push_str("## How it goes\n\n");
+    s.push_str("- **Prologue: Ashes on the Wind.** Someone in the starter village sends you to a ruin where the dead walk. What you find there sends you to your kingdom's capital, and its loremaster tells the old story.\n");
+    s.push_str("- **A chapter for each kingdom, your own first.** Each keeper (a steward, a loremaster or a priest) makes you earn the secret, as the kingdom's temper decides: break a bandit chief's camp (militant), win a shrine's trial (pious), pay a tribute (mercantile), stop the Ash-Scribe at a ruin (scholarly), or end the Blightbringer at a farm (agrarian). Sometimes the secret is kept in a town, and you carry a sealed letter there. Then go down into the delve where the founder hid the shard: once its lord falls, the shard's warden rises. Bring the shard back, hear a piece of the old story, and go on to the next capital. The Herald's hunters wait on some roads.\n");
+    s.push_str("- **Interlude: The Herald.** Halfway, the Herald is seen at a lonely place. You won't finish them there.\n");
+    s.push_str("- **The Hollow Crown.** With every shard, cross the wilds to the Hollow Citadel, force its gate, face the Herald in the courtyard and the Hollow King on his throne.\n");
+    s.push_str("- **Epilogue: The Ash Settles.** Go home.\n\n");
+    s.push_str("## Playing it\n\n");
+    s.push_str("- The current step is always first in your journal (`J`), in violet, pinned to the tracker, and marked on the map. It doesn't count against your six errands and can't be abandoned.\n");
+    s.push_str("- The person a step sends you to **glows** while you seek them. People go about their day, so they may not be at home: `/rpg story` says where they are just now.\n");
+    s.push_str("- People in the story speak in pages (\"Go on...\"); your answer on the last page hands the step in. Fights and journeys end by themselves.\n");
+    s.push_str("- The story's foes rise when you come near, with a boss bar and the delve bosses' moves; they grow with the party. Everyone nearby who is on the same step shares in a victory. A foe left alone for a minute goes back into the dark and rises again when you return.\n");
+    s.push_str("- A shard's warden waits under the delve's lord: if the delve has been cleared recently, the warden rises at once; if its lord is back, beat the lord first.\n");
+    s.push_str("- Rewards grow as you go: coins, experience and skill XP every step, rare gear for each keeper's trust, epic gear and a **Crown Shard** keepsake from every vault, and legendary gear from the Hollow King. Finishing raises your standing with every kingdom.\n\n");
+    s.push_str("## The Hollow Citadel\n\nA blackstone fortress alone in the wilds, as far from any town as the realm allows and well away from the roads: a curtain wall with four towers and a gatehouse, an ashen courtyard, and the keep, one great throne hall under a spire crowned with soul fire that is seen from far off. Its towers hold bastion loot; there is a hoard behind the throne. Worlds planned before the main story have no citadel: their tale ends in the delve farthest from your capital instead.\n\n");
+    // A sample telling, from a test world.
+    let seed = 11u64;
+    let p = plan(seed, &mut FakeTerrain { seed }, &PlanConfig::default());
+    let index = PlanIndex::build(&p);
+    if let Some(saga) = Saga::of(&p, &index) {
+        let foes = saga.steps.iter().filter(|x| x.foe.is_some()).count();
+        let _ = writeln!(s, "## A sample telling\n\nOne test world's story has {} steps in {} chapters, with {} fights ({} of them great foes):\n", saga.steps.len(), saga.chapters.len(), foes, saga.steps.iter().filter_map(|x| x.foe.as_ref()).filter(|f| f.tier != Tier::Champion).count());
+        s.push_str("| # | Chapter | Step | Objective |\n|---|---|---|---|\n");
+        for (i, step) in saga.steps.iter().enumerate() {
+            let _ = writeln!(s, "| {} | {} | {} | {} |", i + 1, saga.chapters[step.chapter as usize].heading(), step.title, step.objective.describe());
+        }
     }
     s
 }
@@ -335,6 +374,7 @@ fn world() -> String {
             PoiKind::Well => "a well",
             PoiKind::Farmstead => "a lone farm",
             PoiKind::Dungeon => "a delve: a dungeon with a boss (see [Adventure](adventure.md))",
+            PoiKind::Citadel => "the Hollow Citadel, alone in the wilds: where the main story ends (see [The Main Story](story.md))",
         };
         let _ = writeln!(s, "| {} | {what} |", cap(k.name()));
     }
@@ -462,6 +502,8 @@ fn commands() -> String {
         ("/rpg npcs", "anyone", "residents nearby and where they're heading"),
         ("/rpg artifacts", "anyone", "the world's artifacts: who found them, who bears them"),
         ("/rpg reputation", "anyone", "your standing with every kingdom, and their alliances and rivalries"),
+        ("/rpg story", "anyone", "where you are in the main story, your crown shards, and where the person you seek is just now"),
+        ("/rpg story skip / goto <step> / reset / tp", "operators", "move through the main story (for testing): skip the current step, jump to a step, start over, or go to the step's place"),
         ("/rpg stampdelve", "operator", "build a Great Delve where you stand, to look at (no boss wakes in it)"),
         ("/rpg artifact <name>", "operator", "grant an artifact that hasn't been found, or restore a lost one (thunderfall, dawnstring, verdant_lantern, hourglass, wyrmhook, midas_coin, wildheart_horn, veil)"),
         ("/rpg setlevel <player> <skill> <level>", "operator", "set a skill's level"),

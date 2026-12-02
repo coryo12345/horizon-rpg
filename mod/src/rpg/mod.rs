@@ -22,6 +22,7 @@ pub mod npc;
 pub mod profile;
 pub mod quest;
 pub mod skills;
+pub mod story;
 pub mod targeting;
 pub mod timeline;
 pub mod trial;

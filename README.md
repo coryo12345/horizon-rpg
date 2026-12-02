@@ -49,6 +49,10 @@ registry.
   greatsword (executioner, its runes glowing) and warhammer (quake, its embers smouldering).
   Four armour sets (Wardenplate, Arcanist's Regalia, Nightstalker's Garb, Dragonscale), each
   dyed and trimmed to its own look, with a bonus for wearing all four pieces.
+* **The main story, "The Hollow Crown"**: a long quest chain told across the whole realm, with
+  each world's own kingdoms, places and people. Win the trust of every kingdom, take its shard
+  of the Hollow Crown from the delve where its founder hid it, hunt the Herald, and storm the
+  Hollow Citadel (a fortress built for it in the wilds) to face the Hollow King. `/rpg story`.
 * **Factions**: every kingdom remembers how you've treated it, from Hated to Exalted. Quests,
   slain bosses and won trials raise your standing (and its allies'; its rivals' fall); killing
   its people sinks it. Standing sets prices and quest rewards, how people greet you, and
@@ -89,7 +93,7 @@ Keys can be changed in Options > Controls > Horizon RPG.
 
 `/rpg` (help), `/rpg skills [player]`, `/rpg popups <on>`, `/rpg bar <slot> <ability>`,
 `/rpg realm [place]` (kingdoms, nearest settlements, or the nearest places of a kind such as
-`shrine` or `delve`), `/rpg delve`, `/rpg npcs`. Operators: `/rpg setlevel`, `/rpg addxp`,
+`shrine` or `delve`), `/rpg delve`, `/rpg npcs`, `/rpg story`. Operators: `/rpg setlevel`, `/rpg addxp`,
 `/rpg resetcooldowns`, `/rpg tome <spell> [tier]`, `/rpg mana`, `/rpg gear [rarity] [level]`.
 
 ## Install

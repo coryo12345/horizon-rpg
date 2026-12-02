@@ -32,7 +32,7 @@ pub fn render(draw: &mut dyn DrawContext, mouse: [f32; 2]) {
         if r.contains(mouse) {
             draw.fill(r.arr(), ROW_HOVER);
         }
-        let quest = matches!(answer.choice, Choice::Offer(_) | Choice::TurnIn(_) | Choice::Accept(_));
+        let quest = matches!(answer.choice, Choice::Offer(_) | Choice::TurnIn(_) | Choice::Accept(_) | Choice::StoryDone);
         let color = if r.contains(mouse) { GOLD } else if quest { 0xFFFFE08A } else { TEXT };
         draw::text(draw, &format!("{}. {}", i + 1, answer.label), [r.x + 4.0, r.y + 3.0], color);
     }

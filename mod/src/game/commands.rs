@@ -30,6 +30,11 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::op("rpg artifact <artifact:word>", ADMIN),
         Command::new("rpg artifacts"),
         Command::new("rpg reputation"),
+        Command::new("rpg story"),
+        Command::op("rpg story skip", ADMIN),
+        Command::op("rpg story reset", ADMIN),
+        Command::op("rpg story tp", ADMIN),
+        Command::op("rpg story goto <step:integer>", ADMIN),
         Command::op("rpg setlevel <target:player> <skill:word> <level:integer>", ADMIN),
         Command::op("rpg addxp <target:player> <skill:word> <amount:integer>", ADMIN),
     ]);
@@ -52,6 +57,17 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("realm") => realm(host, cmd, source_player),
         Some("npcs") => super::npc::report(host, source_player),
         Some("artifacts") => super::artifacts::report(host),
+        Some("story") => match (source_player, cmd.literals.get(2).map(String::as_str)) {
+            (Some(p), None) => super::story::report(host, p),
+            (Some(p), Some(what)) => {
+                let n = match cmd.argument("step") {
+                    Some(CommandArgumentValue::Integer(n)) => Some(*n as i64),
+                    _ => None,
+                };
+                super::story::admin(host, p, what, n)
+            }
+            _ => help(),
+        },
         Some("reputation") => match source_player {
             Some(p) => super::factions::report(host, p),
             None => help(),
@@ -97,6 +113,7 @@ fn help() -> Vec<Text> {
             text::colored("/rpg bar <1-5> <ability|none>", WHITE),
             text::colored(" - set an ability bar slot", GREY),
         ]),
+        text::line([text::colored("/rpg story", WHITE), text::colored(" - where you are in the main story", GREY)]),
     ]
 }
 

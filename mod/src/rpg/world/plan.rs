@@ -185,10 +185,12 @@ pub enum PoiKind {
     Farmstead,
     /// A delve: a dungeon under a small gatehouse, with a boss at the bottom.
     Dungeon,
+    /// The Hollow Citadel: the main story's last stronghold, alone in the wilds (one a world).
+    Citadel,
 }
 
 impl PoiKind {
-    pub const ALL: [PoiKind; 11] = [
+    pub const ALL: [PoiKind; 12] = [
         PoiKind::Waystone,
         PoiKind::Inn,
         PoiKind::Signpost,
@@ -200,6 +202,7 @@ impl PoiKind {
         PoiKind::Well,
         PoiKind::Farmstead,
         PoiKind::Dungeon,
+        PoiKind::Citadel,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -215,6 +218,7 @@ impl PoiKind {
             PoiKind::Well => "well",
             PoiKind::Farmstead => "farmstead",
             PoiKind::Dungeon => "delve",
+            PoiKind::Citadel => "citadel",
         }
     }
 
@@ -225,6 +229,7 @@ impl PoiKind {
             PoiKind::MerchantCamp | PoiKind::Ruin | PoiKind::Watchtower => 6,
             PoiKind::Shrine | PoiKind::Dungeon => 4,
             PoiKind::Waystone | PoiKind::Signpost | PoiKind::Well => 2,
+            PoiKind::Citadel => 30,
         }
     }
 
@@ -336,6 +341,11 @@ impl WorldPlan {
     /// The nearest settlement to a point.
     pub fn nearest_settlement(&self, p: [i32; 2]) -> Option<&Settlement> {
         self.settlements.iter().min_by(|a, b| dist(a.center, p).total_cmp(&dist(b.center, p)))
+    }
+
+    /// The Hollow Citadel, if this world has one (worlds planned before the main story don't).
+    pub fn citadel(&self) -> Option<&Poi> {
+        self.pois.iter().find(|p| p.kind == PoiKind::Citadel)
     }
 
     /// The starter village, if one was planned.

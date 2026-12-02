@@ -27,11 +27,17 @@ pub struct Realm {
     pub plan: WorldPlan,
     pub index: PlanIndex,
     atlas: std::sync::OnceLock<crate::rpg::world::atlas::Atlas>,
+    saga: std::sync::OnceLock<Option<crate::rpg::story::Saga>>,
 }
 
 impl Realm {
     pub fn new(plan: WorldPlan, index: PlanIndex) -> Self {
-        Realm { plan, index, atlas: std::sync::OnceLock::new() }
+        Realm { plan, index, atlas: std::sync::OnceLock::new(), saga: std::sync::OnceLock::new() }
+    }
+
+    /// The world's main story (composed once).
+    pub fn saga(&self) -> Option<&crate::rpg::story::Saga> {
+        self.saga.get_or_init(|| crate::rpg::story::Saga::of(&self.plan, &self.index)).as_ref()
     }
 
     /// The realm in brief, for players' maps (built once).
@@ -104,7 +110,9 @@ pub fn sync_saved_plan(host: &mut dyn ServerHost, level: LevelRef) {
         }
         // Planned afresh before the saved plan was read: the saved one decides what the world
         // has (an older world has no Great Delves, and its delves must match what was built).
-        (Some(realm), Some(plan)) if realm.plan.great_delves != plan.great_delves => {
+        (Some(realm), Some(plan))
+            if realm.plan.great_delves != plan.great_delves || realm.plan.citadel().is_some() != plan.citadel().is_some() =>
+        {
             if let Ok(mut plans) = PLANS.lock() {
                 plans.retain(|(s, _)| *s != seed);
             }

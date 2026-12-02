@@ -8,7 +8,7 @@ pub const HEADER_H: f32 = 22.0;
 pub const LINE_H: f32 = 10.0;
 pub const CHOICE_H: f32 = 14.0;
 /// How many lines of speech fit.
-pub const MAX_LINES: usize = 6;
+pub const MAX_LINES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DialogueLayout {

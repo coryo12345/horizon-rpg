@@ -13,6 +13,7 @@ Horizon RPG turns Minecraft (Horizon, 26.3) into a multiplayer role-playing game
 - [Gear and Loot](gear.md): rarities, affixes and where gear drops
 - [Items and Crafting](items.md): the mod's items and recipes
 - [Coins and Trading](economy.md): coins, prices and shops
+- [The Main Story](story.md): The Hollow Crown: a long tale told across the whole realm
 - [Quests](quests.md): who asks for what, and rewards
 - [The Realm](world.md): kingdoms, settlements, roads, places, the map
 - [Delves, Bosses and Trials](adventure.md): dungeons, bosses and shrine trials

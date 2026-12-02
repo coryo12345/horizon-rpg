@@ -5,6 +5,7 @@
 //! Local coordinates: `y = 0` is the floor layer (it replaces the ground's top block), `y = 1`
 //! is the first air above it. `+z` is "south", `+x` is "east".
 pub mod buildings;
+pub mod citadel;
 pub mod dungeon;
 pub mod features;
 

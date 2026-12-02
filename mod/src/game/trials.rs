@@ -177,6 +177,7 @@ fn succeed(host: &mut dyn ServerHost, r: &Running, player: PlayerRef) {
             s.dirty = true;
         }
     }
+    super::story::on_trial_won(r.player, r.poi);
     let blessing: Blessing = r.trial.blessing;
     if let Some(l) = host.living(player.entity()) {
         for (id, amp) in blessing.effects() {

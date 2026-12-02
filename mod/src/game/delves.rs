@@ -393,7 +393,7 @@ fn restock(host: &mut dyn ServerHost, level: LevelRef, plan: &crate::rpg::world:
     }
 }
 
-fn perform(host: &mut dyn ServerHost, level: LevelRef, entity: u32, b: &Boss, mv: Move, fighters: &[PlayerRef]) {
+pub(crate) fn perform(host: &mut dyn ServerHost, level: LevelRef, entity: u32, b: &Boss, mv: Move, fighters: &[PlayerRef]) {
     let Some(e) = host.entity(entity) else { return };
     let Some(at) = e.position(host) else { return };
     for p in fighters {
@@ -471,6 +471,11 @@ fn perform(host: &mut dyn ServerHost, level: LevelRef, entity: u32, b: &Boss, mv
             level.play_sound(host, "minecraft:entity.ravager.roar", at, SoundSource::Hostile, 1.2, 0.6);
         }
     }
+}
+
+/// Whether delve `poi`'s lord is down (and not yet returned).
+pub fn is_cleared(host: &mut dyn ServerHost, poi: u16) -> bool {
+    load_cleared(host).0.contains_key(&poi) && !with(|s| s.active.iter().any(|a| a.boss.poi == poi))
 }
 
 /// Is `entity` an active boss?

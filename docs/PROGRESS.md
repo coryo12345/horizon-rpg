@@ -487,9 +487,35 @@ balance, server guide), settlement walls and gates.
       the hotbar; all four looks worn; the Warden set's Resistance; Quake's splash on a second
       zombie (20 → 13.5).
 
+- [x] **The main story, "The Hollow Crown"** (`rpg/story`, adapter `game/story.rs`). Composed
+      per world from its plan (`Saga::of`): a prologue in the starter village (a ruin's ashen
+      dead, a black sigil, the capital's loremaster and the old tale); a chapter per kingdom,
+      home first then nearest capital (an audience; a trust task by temperament: bandit chief,
+      shrine trial, tribute, Ash-Scribe, Blightbringer; sometimes a sealed letter to a town; the
+      founder's vault in a delve, whose shardwarden rises once the delve's lord is down; the
+      shard back to the keeper with a piece of the lore; ambushes on some roads); an interlude
+      with the Herald, who flees at 40%; the finale at the **Hollow Citadel** (new worldgen,
+      `build/citadel.rs`, placed by the planner in the wilds far from settlements and roads:
+      walls, four towers, gatehouse, courtyard, throne hall, soul-fire spire) with its gate
+      warden, the Herald and the Hollow King (giant wither skeleton, rallies his guard); an
+      epilogue. Text in `story/script.rs`, paged for the dialogue box. Steps are quests
+      (`Quest.story`, new objectives Meet / Slay / Trial), so the journal, tracker and map show
+      them; the story never fills a quest slot and can't be abandoned. Story foes: boss bar,
+      the delve bosses' moves, party scaling, shared credit, sent back if left alone or if no
+      one is on their step. Story NPCs glow; `/rpg story` says where they are. Chapter banner
+      on the HUD. Crown Shard keepsake item. Older worlds end in their farthest delve.
+      `cargo run --release --manifest-path core-tests/Cargo.toml --example saga [seed]` prints a
+      world's whole story. Fixed on the way: letter deliveries couldn't be handed in (talking
+      to the recipient never met the objective). **Verified in game:** the story starting on
+      join with the prologue heading; the paged speech and reply; a champion rising at its ruin
+      with bar and moves, its fall told and the next step given; the chapter banner; the
+      citadel built in the world; the gate warden waking; the Hollow King rising in the throne
+      hall and the ending (narration, legendary gear, server-wide announcement, epilogue); a
+      vault sealed until its delve's lord fell, then the shardwarden rising and the shard given.
+
 ### Still open
 - Fight a Great Delve's lord in game (rally at 2/3 and 1/3, party scaling).
-- From the owner's list: a main story.
+- Play the main story through without skips (balance of the story foes; the trust tasks).
 - Custom worn armour textures once Horizon's client honours a stack's `equippable` asset.
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

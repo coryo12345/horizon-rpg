@@ -143,6 +143,10 @@ places or commands, regenerate it and commit the result:
 
 Commands and prose are written in the generator; numbers and lists come from the core.
 
+To read a world's whole main story (every step, speech page, foe and reward) for a test seed:
+
+    cargo run --release --manifest-path core-tests/Cargo.toml --example saga 11
+
 ## Conventions
 
 - Logic goes in the core with unit tests. The adapter converts engine data to core types, calls

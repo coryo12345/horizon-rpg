@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Main Story — Horizon RPG wiki</title><link rel="stylesheet" href="style.css"></head>
+<body><nav><div class="brand">Horizon RPG</div><a href="index.html">Horizon RPG</a><a href="getting-started.html">Getting Started</a><a href="skills.html">Skills</a><a href="abilities.html">Abilities</a><a href="magic.html">Magic</a><a href="gear.html">Gear and Loot</a><a href="items.html">Items and Crafting</a><a href="economy.html">Coins and Trading</a><a href="story.html" class="here">The Main Story</a><a href="quests.html">Quests</a><a href="world.html">The Realm</a><a href="adventure.html">Delves, Bosses and Trials</a><a href="npcs.html">People</a><a href="mounts.html">Mounts</a><a href="artifacts.html">Artifacts</a><a href="factions.html">Factions and Reputation</a><a href="commands.html">Commands and Settings</a></nav><main>
+<h1>The Main Story</h1>
+<p class="note">Generated from the mod's data by <code>core-tests/examples/wiki.rs</code>. Don't edit by hand: change the code or the generator and re-run it.</p>
+<p><strong>The Hollow Crown</strong> is the mod's main story: a long chain of quests that takes you across the whole realm and ends at a fortress built for it. It starts by itself a few seconds after you first enter a world. Every world tells it with its own places and people (its kingdoms, capitals, delves, ruins and residents, by name), so no two tellings are the same; the shape of the tale is fixed.</p>
+<p>Long ago one emperor ruled the land. Afraid of death, he poured his soul into a crown of black iron and became the Hollow King, and his dead marched for him. The founders of the kingdoms broke the crown, one shard to each, and sealed him in his citadel. Now ash falls from a clear sky, the dead walk again, and a Herald hunts the shards to remake the crown.</p>
+<h2 id="how-it-goes">How it goes</h2>
+<ul>
+<li><strong>Prologue: Ashes on the Wind.</strong> Someone in the starter village sends you to a ruin where the dead walk. What you find there sends you to your kingdom's capital, and its loremaster tells the old story.</li>
+<li><strong>A chapter for each kingdom, your own first.</strong> Each keeper (a steward, a loremaster or a priest) makes you earn the secret, as the kingdom's temper decides: break a bandit chief's camp (militant), win a shrine's trial (pious), pay a tribute (mercantile), stop the Ash-Scribe at a ruin (scholarly), or end the Blightbringer at a farm (agrarian). Sometimes the secret is kept in a town, and you carry a sealed letter there. Then go down into the delve where the founder hid the shard: once its lord falls, the shard's warden rises. Bring the shard back, hear a piece of the old story, and go on to the next capital. The Herald's hunters wait on some roads.</li>
+<li><strong>Interlude: The Herald.</strong> Halfway, the Herald is seen at a lonely place. You won't finish them there.</li>
+<li><strong>The Hollow Crown.</strong> With every shard, cross the wilds to the Hollow Citadel, force its gate, face the Herald in the courtyard and the Hollow King on his throne.</li>
+<li><strong>Epilogue: The Ash Settles.</strong> Go home.</li>
+</ul>
+<h2 id="playing-it">Playing it</h2>
+<ul>
+<li>The current step is always first in your journal (<code>J</code>), in violet, pinned to the tracker, and marked on the map. It doesn't count against your six errands and can't be abandoned.</li>
+<li>The person a step sends you to <strong>glows</strong> while you seek them. People go about their day, so they may not be at home: <code>/rpg story</code> says where they are just now.</li>
+<li>People in the story speak in pages ("Go on..."); your answer on the last page hands the step in. Fights and journeys end by themselves.</li>
+<li>The story's foes rise when you come near, with a boss bar and the delve bosses' moves; they grow with the party. Everyone nearby who is on the same step shares in a victory. A foe left alone for a minute goes back into the dark and rises again when you return.</li>
+<li>A shard's warden waits under the delve's lord: if the delve has been cleared recently, the warden rises at once; if its lord is back, beat the lord first.</li>
+<li>Rewards grow as you go: coins, experience and skill XP every step, rare gear for each keeper's trust, epic gear and a <strong>Crown Shard</strong> keepsake from every vault, and legendary gear from the Hollow King. Finishing raises your standing with every kingdom.</li>
+</ul>
+<h2 id="the-hollow-citadel">The Hollow Citadel</h2>
+<p>A blackstone fortress alone in the wilds, as far from any town as the realm allows and well away from the roads: a curtain wall with four towers and a gatehouse, an ashen courtyard, and the keep, one great throne hall under a spire crowned with soul fire that is seen from far off. Its towers hold bastion loot; there is a hoard behind the throne. Worlds planned before the main story have no citadel: their tale ends in the delve farthest from your capital instead.</p>
+<h2 id="a-sample-telling">A sample telling</h2>
+<p>One test world's story has 24 steps in 7 chapters, with 10 fights (7 of them great foes):</p>
+<table>
+<tr><th>#</th><th>Chapter</th><th>Step</th><th>Objective</th></tr>
+<tr><td>1</td><td>Prologue: Ashes on the Wind</td><td>Ashes on the Wind</td><td>Speak with Emma Tapper in Zaara</td></tr>
+<tr><td>2</td><td>Prologue: Ashes on the Wind</td><td>The Ashen Dead</td><td>Defeat Maa the Ashen at the old ruin near Heifjord</td></tr>
+<tr><td>3</td><td>Prologue: Ashes on the Wind</td><td>The Black Sigil</td><td>Speak with Emma Tapper in Zaara</td></tr>
+<tr><td>4</td><td>Prologue: Ashes on the Wind</td><td>The Old Tale</td><td>Speak with Cecily Greenhill in Jaisjeim</td></tr>
+<tr><td>5</td><td>Chapter I: The Shard of Khuesh</td><td>The Vault of Aa the Founder</td><td>Defeat Shaa, Warden of the Khuesh Shard at the Rat's Den</td></tr>
+<tr><td>6</td><td>Chapter I: The Shard of Khuesh</td><td>The Shard of Khuesh</td><td>Speak with Cecily Greenhill in Jaisjeim</td></tr>
+<tr><td>7</td><td>Chapter I: The Shard of Khuesh</td><td>Ambush at the waystone near Røstad</td><td>Defeat Zus the Hollow Hunter at the waystone near Røstad</td></tr>
+<tr><td>8</td><td>Chapter II: The Shard of Gukbakby</td><td>An Audience in Svuby</td><td>Speak with Lady Thøhild Køgkei in Svuby</td></tr>
+<tr><td>9</td><td>Chapter II: The Shard of Gukbakby</td><td>The Burning Pages</td><td>Defeat Maamim the Ash-Scribe at the old ruin near Svuby</td></tr>
+<tr><td>10</td><td>Chapter II: The Shard of Gukbakby</td><td>Return to Lady Thøhild Køgkei</td><td>Speak with Lady Thøhild Køgkei in Svuby</td></tr>
+<tr><td>11</td><td>Chapter II: The Shard of Gukbakby</td><td>A Letter for Røstad</td><td>Speak with Philippa Jackson in Røstad</td></tr>
+<tr><td>12</td><td>Chapter II: The Shard of Gukbakby</td><td>The Vault of Brør the Founder</td><td>Defeat Beah, Warden of the Gukbakby Shard at the Great Silent Crypt</td></tr>
+<tr><td>13</td><td>Chapter II: The Shard of Gukbakby</td><td>The Shard of Gukbakby</td><td>Speak with Lady Thøhild Køgkei in Svuby</td></tr>
+<tr><td>14</td><td>Interlude: The Herald</td><td>The Grey Watcher</td><td>Defeat the Herald at the lone farm near Bustad</td></tr>
+<tr><td>15</td><td>Chapter III: The Shard of Siatioca</td><td>An Audience in Oriarrmueca</td><td>Speak with Lady Oremissano Riorroriss in Oriarrmueca</td></tr>
+<tr><td>16</td><td>Chapter III: The Shard of Siatioca</td><td>A Tribute for Oriarrmueca</td><td>Bring 8 gold ingots</td></tr>
+<tr><td>17</td><td>Chapter III: The Shard of Siatioca</td><td>The Vault of Diorue the Founder</td><td>Defeat Jaakaim, Warden of the Siatioca Shard at the Great Cutthroat Den</td></tr>
+<tr><td>18</td><td>Chapter III: The Shard of Siatioca</td><td>The Shard of Siatioca</td><td>Speak with Lady Oremissano Riorroriss in Oriarrmueca</td></tr>
+<tr><td>19</td><td>Chapter IV: The Hollow Crown</td><td>The Gathered Shards</td><td>Speak with Cecily Greenhill in Jaisjeim</td></tr>
+<tr><td>20</td><td>Chapter IV: The Hollow Crown</td><td>The Ashen Waste</td><td>Visit the Hollow Citadel of Hargat</td></tr>
+<tr><td>21</td><td>Chapter IV: The Hollow Crown</td><td>The Black Gate</td><td>Defeat Bas the Gatewarden at the gate of the Hollow Citadel of Hargat</td></tr>
+<tr><td>22</td><td>Chapter IV: The Hollow Crown</td><td>The Herald Unmasked</td><td>Defeat the Herald at the courtyard of the Hollow Citadel of Hargat</td></tr>
+<tr><td>23</td><td>Chapter IV: The Hollow Crown</td><td>The Hollow Crown</td><td>Defeat Khora, the Hollow King at the throne hall of the Hollow Citadel of Hargat</td></tr>
+<tr><td>24</td><td>Epilogue: The Ash Settles</td><td>The Ash Settles</td><td>Speak with Cecily Greenhill in Jaisjeim</td></tr>
+</table>
+</main></body></html>

@@ -170,6 +170,9 @@ pub fn complete(host: &mut dyn ServerHost, player: PlayerRef, i: usize) -> bool 
         super::factions::record(host, player, k, crate::rpg::faction::Deed::Quest(r.coins));
     }
     let _ = player.play_sound(host, "minecraft:ui.toast.challenge_complete", SoundSource::Players, 0.6, 1.0);
+    if let Some(step) = q.story {
+        super::story::advanced(host, player, step);
+    }
     true
 }
 
@@ -212,6 +215,11 @@ pub fn on_tick(host: &mut dyn ServerHost) {
 
 /// Journal requests: abandon or pin.
 pub fn abandon(host: &mut dyn ServerHost, player: PlayerRef, i: usize) {
+    let story = session::lock().players.get(&player.uuid()).and_then(|s| s.profile.quests.active.get(i).map(|a| a.quest.story.is_some()));
+    if story == Some(true) {
+        let _ = player.tell(host, text::colored("The main story can't be abandoned. It will wait for you.", GREY));
+        return;
+    }
     let gone = {
         let mut sessions = session::lock();
         let Some(s) = sessions.players.get_mut(&player.uuid()) else { return };

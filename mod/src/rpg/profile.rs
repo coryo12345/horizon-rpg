@@ -16,6 +16,7 @@ mod field {
     pub const QUESTS: u32 = 6;
     pub const TRIALS: u32 = 7;
     pub const REPUTATION: u32 = 8;
+    pub const STORY: u32 = 9;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -30,6 +31,8 @@ pub struct PlayerProfile {
     pub trials: std::collections::BTreeMap<u16, u32>,
     /// Standing with each kingdom.
     pub reputation: crate::rpg::faction::Reputation,
+    /// How far into the main story.
+    pub story: crate::rpg::story::StoryProgress,
 }
 
 impl Default for PlayerProfile {
@@ -40,7 +43,7 @@ impl Default for PlayerProfile {
         bar.assign(&Spell::Firebolt.action_key());
         let mut spells = Spellbook::default();
         spells.learn(Spell::Firebolt, 1);
-        Self { skills: SkillSet::default(), settings: Settings::default(), bar, cooldowns: Cooldowns::default(), spells, quests: QuestLog::default(), trials: Default::default(), reputation: Default::default() }
+        Self { skills: SkillSet::default(), settings: Settings::default(), bar, cooldowns: Cooldowns::default(), spells, quests: QuestLog::default(), trials: Default::default(), reputation: Default::default(), story: Default::default() }
     }
 }
 
@@ -69,6 +72,7 @@ impl Codec for PlayerProfile {
         w.field(field::QUESTS, |w| self.quests.encode(w));
         w.field(field::TRIALS, |w| self.trials.encode(w));
         w.field(field::REPUTATION, |w| self.reputation.encode(w));
+        w.field(field::STORY, |w| self.story.encode(w));
     }
 
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -88,6 +92,7 @@ impl Codec for PlayerProfile {
                 field::QUESTS => p.quests = QuestLog::decode(r)?,
                 field::TRIALS => p.trials = Codec::decode(r)?,
                 field::REPUTATION => p.reputation = Codec::decode(r)?,
+                field::STORY => p.story = Codec::decode(r)?,
                 _ => {}
             }
             Ok(())

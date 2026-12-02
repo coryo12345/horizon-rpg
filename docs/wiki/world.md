@@ -38,6 +38,7 @@ Highways join capitals (wide, paved, lamp-lit), roads join towns, trails reach v
 | Well | a well |
 | Farmstead | a lone farm |
 | Delve | a delve: a dungeon with a boss (see [Adventure](adventure.md)) |
+| Citadel | the Hollow Citadel, alone in the wilds: where the main story ends (see [The Main Story](story.md)) |
 
 ## The map
 

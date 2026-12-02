@@ -271,6 +271,11 @@ fn release(entity: u32, now: bool) {
     });
 }
 
+/// The entity a resident is walking around in, if they're about.
+pub fn entity_of(id: NpcId) -> Option<u32> {
+    with(|w| w.brains.iter().find(|(_, b)| b.id == id).map(|(e, _)| *e))
+}
+
 /// The resident an entity is, if `player` is close enough to deal with them.
 pub fn resident_near(host: &mut dyn ServerHost, player: PlayerRef, entity: u32) -> Option<(Arc<Realm>, NpcId, u64)> {
     let id = with(|w| w.brains.get(&entity).map(|b| b.id))?;
@@ -306,7 +311,8 @@ fn reply(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, choice: Opti
     let log = session::lock().players.get(&player.uuid()).map(|s| s.profile.quests.clone()).unwrap_or_default();
     let held = super::gear::held(host, player).map(|(_, g)| g);
     let standing = super::factions::kingdom_of(&npc).map_or(crate::rpg::faction::Standing::Neutral, |k| super::factions::standing(player.uuid(), k));
-    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have, held: held.as_ref(), standing };
+    let story = realm.saga();
+    let scene = Scene { plan: &realm.plan, layout, settlement, day_time, player: &name, entity, index: &realm.index, quests: &log, have: &have, held: held.as_ref(), standing, story };
     Some(match choice {
         None => Reply { view: Some(dialogue::open(&npc, &scene)), effect: None },
         Some(c) => dialogue::answer(&npc, &scene, c),

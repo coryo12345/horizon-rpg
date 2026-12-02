@@ -79,6 +79,12 @@ pub enum Objective {
     Explore { at: Place },
     /// Earn XP in a skill.
     Practice { skill: Skill, xp: u32 },
+    /// Speak with someone (the story's errands: turned in by talking to them).
+    Meet { to: NpcId, to_name: String, at: Place },
+    /// Defeat one named foe (`key` names it for the adapter that spawns it).
+    Slay { key: String, label: String, at: Place },
+    /// Win the trial of the shrine `poi`.
+    Trial { poi: u16, at: Place },
 }
 
 mod objective_tag {
@@ -87,6 +93,9 @@ mod objective_tag {
     pub const DELIVER: u8 = 3;
     pub const EXPLORE: u8 = 4;
     pub const PRACTICE: u8 = 5;
+    pub const MEET: u8 = 6;
+    pub const SLAY: u8 = 7;
+    pub const TRIAL: u8 = 8;
 }
 
 impl Objective {
@@ -95,7 +104,7 @@ impl Objective {
         match self {
             Objective::Gather { count, .. } | Objective::Hunt { count, .. } => *count,
             Objective::Practice { xp, .. } => *xp,
-            Objective::Deliver { .. } | Objective::Explore { .. } => 1,
+            Objective::Deliver { .. } | Objective::Explore { .. } | Objective::Meet { .. } | Objective::Slay { .. } | Objective::Trial { .. } => 1,
         }
     }
 
@@ -103,7 +112,9 @@ impl Objective {
     pub fn place(&self) -> Option<&Place> {
         match self {
             Objective::Hunt { near, .. } => near.as_ref(),
-            Objective::Deliver { at, .. } | Objective::Explore { at } => Some(at),
+            Objective::Deliver { at, .. } | Objective::Explore { at } | Objective::Meet { at, .. } | Objective::Slay { at, .. } | Objective::Trial { at, .. } => {
+                Some(at)
+            }
             _ => None,
         }
     }
@@ -117,6 +128,9 @@ impl Objective {
             Objective::Deliver { to_name, at, .. } => format!("Deliver a letter to {to_name} in {}", at.name),
             Objective::Explore { at } => format!("Visit {}", at.name),
             Objective::Practice { skill, xp } => format!("Earn {xp} {} XP", skill.name()),
+            Objective::Meet { to_name, at, .. } => format!("Speak with {to_name} in {}", at.name),
+            Objective::Slay { label, at, .. } => format!("Defeat {label} at {}", at.name),
+            Objective::Trial { at, .. } => format!("Win the trial at {}", at.name),
         }
     }
 }
@@ -152,6 +166,23 @@ impl Codec for Objective {
                 w.str(skill.key());
                 w.varint(*xp as u64);
             }
+            Objective::Meet { to, to_name, at } => {
+                w.u8(objective_tag::MEET);
+                to.encode(w);
+                w.str(to_name);
+                at.encode(w);
+            }
+            Objective::Slay { key, label, at } => {
+                w.u8(objective_tag::SLAY);
+                w.str(key);
+                w.str(label);
+                at.encode(w);
+            }
+            Objective::Trial { poi, at } => {
+                w.u8(objective_tag::TRIAL);
+                w.varint(*poi as u64);
+                at.encode(w);
+            }
         }
     }
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
@@ -166,6 +197,9 @@ impl Codec for Objective {
                 skill: Skill::from_key(&r.str()?).ok_or(DecodeError::Invalid("skill"))?,
                 xp: r.varint()? as u32,
             },
+            objective_tag::MEET => Objective::Meet { to: NpcId::decode(r)?, to_name: r.str()?, at: Place::decode(r)? },
+            objective_tag::SLAY => Objective::Slay { key: r.str()?, label: r.str()?, at: Place::decode(r)? },
+            objective_tag::TRIAL => Objective::Trial { poi: r.varint()? as u16, at: Place::decode(r)? },
             _ => return Err(DecodeError::Invalid("objective")),
         })
     }
@@ -256,21 +290,36 @@ pub struct Quest {
     pub giver_at: Place,
     pub objective: Objective,
     pub reward: Reward,
+    /// The main story's step this is, if it's part of the story.
+    pub story: Option<u16>,
 }
 
 impl Quest {
     /// Whether this quest is turned in by talking to `npc`.
     pub fn turned_in_to(&self, npc: NpcId) -> bool {
+        if self.finishes_itself() {
+            return false;
+        }
         match &self.objective {
-            Objective::Deliver { to, .. } => *to == npc,
+            Objective::Deliver { to, .. } | Objective::Meet { to, .. } => *to == npc,
             _ => self.id.giver == npc,
         }
+    }
+
+    /// A story step that ends the moment its objective is met (a foe slain, a place reached),
+    /// with no one to go back to.
+    pub fn finishes_itself(&self) -> bool {
+        self.story.is_some()
+            && matches!(
+                self.objective,
+                Objective::Slay { .. } | Objective::Explore { .. } | Objective::Trial { .. } | Objective::Hunt { .. } | Objective::Practice { .. }
+            )
     }
 
     /// Where to go next: the objective's place until it's done, then back to the giver.
     pub fn waypoint(&self, done: bool) -> &Place {
         match (&self.objective, done) {
-            (Objective::Deliver { at, .. }, _) => at,
+            (Objective::Deliver { at, .. } | Objective::Meet { at, .. }, _) => at,
             (o, false) => o.place().unwrap_or(&self.giver_at),
             (_, true) => &self.giver_at,
         }
@@ -286,10 +335,14 @@ impl Codec for Quest {
         w.field(5, |w| self.giver_at.encode(w));
         w.field(6, |w| self.objective.encode(w));
         w.field(7, |w| self.reward.encode(w));
+        if let Some(step) = self.story {
+            w.field(8, |w| w.varint(step as u64));
+        }
     }
     fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
         let (mut id, mut title, mut text, mut giver_name, mut giver_at, mut objective, mut reward) =
             (None, String::new(), String::new(), String::new(), None, None, Reward::default());
+        let mut story = None;
         r.record(|tag, r| {
             match tag {
                 1 => id = Some(QuestId::decode(r)?),
@@ -299,6 +352,7 @@ impl Codec for Quest {
                 5 => giver_at = Some(Place::decode(r)?),
                 6 => objective = Some(Objective::decode(r)?),
                 7 => reward = Reward::decode(r)?,
+                8 => story = Some(r.varint()? as u16),
                 _ => {}
             }
             Ok(())
@@ -311,6 +365,7 @@ impl Codec for Quest {
             giver_at: giver_at.ok_or(DecodeError::Invalid("quest giver"))?,
             objective: objective.ok_or(DecodeError::Invalid("quest objective"))?,
             reward,
+            story,
         })
     }
 }
@@ -333,6 +388,8 @@ impl ActiveQuest {
     pub fn current(&self, have: &dyn Fn(&str) -> u32) -> u32 {
         match &self.quest.objective {
             Objective::Gather { item, count, .. } => have(item).min(*count),
+            // Finding the person is the errand: it's done when they're spoken to.
+            Objective::Deliver { .. } | Objective::Meet { .. } => 1,
             o => self.progress.min(o.goal()),
         }
     }
@@ -389,8 +446,21 @@ impl QuestLog {
         self.finished.contains(&id) || self.active.iter().any(|a| a.quest.id == id)
     }
 
+    /// Whether there's no room for another errand (the story never takes a place).
     pub fn full(&self) -> bool {
-        self.active.len() >= MAX_ACTIVE
+        self.active.iter().filter(|a| a.quest.story.is_none()).count() >= MAX_ACTIVE
+    }
+
+    /// The story step under way, if any, and its index.
+    pub fn story(&self) -> Option<(usize, &ActiveQuest)> {
+        self.active.iter().enumerate().find(|(_, a)| a.quest.story.is_some())
+    }
+
+    /// Takes the story's next step on (replacing any older step), pinned and first in the log.
+    pub fn accept_story(&mut self, quest: Quest) {
+        self.active.retain(|a| a.quest.story.is_none());
+        self.active.insert(0, ActiveQuest { quest, progress: 0 });
+        self.pinned = Some(0);
     }
 
     /// Takes a quest on. False when the log is full or it's already taken.
@@ -449,7 +519,7 @@ impl QuestLog {
             if by > 0 {
                 a.progress = (a.progress + by).min(goal);
                 let q = &a.quest;
-                let next = format!("Return to {} in {}", q.giver_name, q.giver_at.name);
+                let next = if q.finishes_itself() { String::new() } else { format!("Return to {} in {}", q.giver_name, q.giver_at.name) };
                 out.push(Advance { title: q.title.clone(), progress: a.progress, goal, next });
             }
         }
@@ -468,6 +538,22 @@ impl QuestLog {
     pub fn on_xp(&mut self, skill: Skill, amount: u64) -> Vec<Advance> {
         self.bump(|o| match o {
             Objective::Practice { skill: s, .. } if *s == skill => amount.min(u32::MAX as u64) as u32,
+            _ => 0,
+        })
+    }
+
+    /// A named foe (`key`) fell near the player.
+    pub fn on_slain(&mut self, key: &str) -> Vec<Advance> {
+        self.bump(|o| match o {
+            Objective::Slay { key: k, .. } if k == key => 1,
+            _ => 0,
+        })
+    }
+
+    /// The player won shrine `poi`'s trial.
+    pub fn on_trial(&mut self, poi: u16) -> Vec<Advance> {
+        self.bump(|o| match o {
+            Objective::Trial { poi: p, .. } if *p == poi => 1,
             _ => 0,
         })
     }
@@ -528,6 +614,7 @@ mod tests {
             giver_at: Place { name: "Brindle".into(), pos: [0, 0], radius: 4 },
             objective,
             reward: Reward { coins: 120, skill_xp: Some((Skill::Farming, 50)), xp: 10, item: Some(("minecraft:bread".into(), 3)), tome: false },
+            story: None,
         }
     }
 

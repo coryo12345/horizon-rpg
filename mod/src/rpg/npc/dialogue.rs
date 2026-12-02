@@ -47,10 +47,14 @@ pub enum Choice {
     ImbueMenu,
     /// Imbue it with element `i` (of [`Imbue::ALL`]).
     Imbue(u8),
+    /// Page `i` of what someone in the main story has to say.
+    StoryPage(u8),
+    /// The player's answer at the end of it: hands the story's step in.
+    StoryDone,
 }
 
 impl Choice {
-    const PLAIN: [Choice; 12] = [
+    const PLAIN: [Choice; 13] = [
         Choice::Talk,
         Choice::Directions,
         Choice::Work,
@@ -63,6 +67,7 @@ impl Choice {
         Choice::Hone,
         Choice::Reforge,
         Choice::ImbueMenu,
+        Choice::StoryDone,
     ];
 
     /// The usual words for a choice (quest choices are labelled by the page).
@@ -85,6 +90,8 @@ impl Choice {
             Choice::Reforge => "Reforge it.",
             Choice::ImbueMenu => "Imbue it with an element...",
             Choice::Imbue(_) => "Imbue it.",
+            Choice::StoryPage(_) => "Go on...",
+            Choice::StoryDone => "I will.",
         }
     }
 
@@ -96,6 +103,7 @@ impl Choice {
             Choice::TurnIn(i) => 0x300 | i as u16,
             Choice::BuyMount(i) => 0x400 | i as u16,
             Choice::Imbue(i) => 0x500 | i as u16,
+            Choice::StoryPage(i) => 0x600 | i as u16,
             c => Self::PLAIN.iter().position(|p| *p == c).unwrap_or(0) as u16,
         }
     }
@@ -109,6 +117,7 @@ impl Choice {
             3 => Some(Choice::TurnIn(arg)),
             4 => Some(Choice::BuyMount(arg)),
             5 => Some(Choice::Imbue(arg)),
+            6 => Some(Choice::StoryPage(arg)),
             _ => None,
         }
     }
@@ -210,6 +219,8 @@ pub struct Scene<'a> {
     pub held: Option<&'a crate::rpg::loot::Gear>,
     /// How the NPC's kingdom regards the player.
     pub standing: crate::rpg::faction::Standing,
+    /// The world's main story.
+    pub story: Option<&'a crate::rpg::story::Saga>,
 }
 
 impl Scene<'_> {
@@ -363,6 +374,7 @@ fn turn_in_answers(npc: &Npc, scene: &Scene<'_>) -> Vec<Answer> {
         .map(|i| {
             let q = &scene.quests.active[i].quest;
             let label = match q.objective {
+                _ if q.story.is_some() => format!("[Story] {}", q.title),
                 Objective::Deliver { .. } => format!("[Deliver] A letter from {}", q.giver_name),
                 _ => format!("[Quest] {}", q.title),
             };
@@ -378,8 +390,9 @@ fn plain(view: Option<DialogueView>) -> Reply {
 /// The answer to a choice.
 pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
     let mut rng = Rng::new(combine(npc.seed ^ choice.tag() as u64, scene.day_time / 600));
+    // The story goes on whatever a kingdom thinks of you.
     let refused = !scene.standing.will_deal()
-        && !matches!(choice, Choice::Talk | Choice::Directions | Choice::Farewell | Choice::Back | Choice::TurnIn(_));
+        && !matches!(choice, Choice::Talk | Choice::Directions | Choice::Farewell | Choice::Back | Choice::TurnIn(_) | Choice::StoryPage(_) | Choice::StoryDone);
     if refused {
         return plain(Some(view(npc, scene, "I'll not do business with the likes of you.".into())));
     }
@@ -399,7 +412,10 @@ pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
         Choice::Work => return plain(Some(work(npc, scene))),
         Choice::Offer(i) => return plain(offer(npc, scene, i as usize)),
         Choice::Accept(i) => return accept(npc, scene, i as usize),
+        Choice::TurnIn(i) if scene.quests.active.get(i as usize).is_some_and(|a| a.quest.story.is_some()) => return story_page(npc, scene, 0),
         Choice::TurnIn(i) => return turn_in(npc, scene, i as usize, &mut rng),
+        Choice::StoryPage(p) => return story_page(npc, scene, p as usize),
+        Choice::StoryDone => return story_done(npc, scene),
         Choice::Trade if npc.profession.trades() => return Reply { view: None, effect: Some(Effect::OpenShop) },
         Choice::Trade => "I've nothing to sell, friend.".into(),
         Choice::Stables | Choice::BuyMount(_) | Choice::TrainMount if !npc.profession.keeps_stables() => "I don't keep horses, friend.".into(),
@@ -644,6 +660,43 @@ fn turn_in(npc: &Npc, scene: &Scene<'_>, i: usize, rng: &mut Rng) -> Reply {
     Reply { view: Some(view(npc, &after, text)), effect: Some(Effect::Complete(i)) }
 }
 
+/// The main story's step handed in to this NPC, if they're the one it waits on.
+fn story_step<'s>(npc: &Npc, scene: &'s Scene<'_>) -> Option<(usize, &'s crate::rpg::quest::ActiveQuest)> {
+    scene.quests.story().filter(|(_, a)| a.quest.turned_in_to(npc.id))
+}
+
+/// A page of what someone in the story has to say; the last ends with the player's answer.
+fn story_page(npc: &Npc, scene: &Scene<'_>, p: usize) -> Reply {
+    let Some((_, a)) = story_step(npc, scene) else { return plain(Some(open(npc, scene))) };
+    if !a.done(scene.have) {
+        let text = format!("You haven't got everything yet. {}.", a.status(scene.have));
+        return plain(Some(view(npc, scene, text)));
+    }
+    let step = scene.story.and_then(|s| s.steps.get(a.quest.story? as usize));
+    let pages: Vec<String> = step.map(|s| s.speech.clone()).filter(|p| !p.is_empty()).unwrap_or_else(|| vec!["...".into()]);
+    let reply = step.map(|s| s.reply.clone()).filter(|r| !r.is_empty()).unwrap_or_else(|| "I will.".into());
+    let p = p.min(pages.len() - 1);
+    let mut text = pages[p].clone();
+    let choices = if p + 1 >= pages.len() {
+        if !a.quest.reward.describe().is_empty() {
+            text.push_str(&format!("\nReward: {}.", a.quest.reward.describe()));
+        }
+        vec![Answer { choice: Choice::StoryDone, label: reply }]
+    } else {
+        const ON: [&str; 4] = ["Go on...", "And then?", "...", "Tell me more."];
+        vec![Answer { choice: Choice::StoryPage(p as u8 + 1), label: ON[p % ON.len()].into() }]
+    };
+    plain(Some(page(npc, scene, text, choices)))
+}
+
+/// The player has heard it out: the step is handed in, and the talk ends (the next step is told).
+fn story_done(npc: &Npc, scene: &Scene<'_>) -> Reply {
+    match story_step(npc, scene) {
+        Some((i, a)) if a.done(scene.have) => Reply { view: None, effect: Some(Effect::Complete(i)) },
+        _ => plain(Some(open(npc, scene))),
+    }
+}
+
 /// A rumour about a real place near the settlement.
 fn rumour(npc: &Npc, scene: &Scene<'_>, rng: &mut Rng) -> String {
     let here = scene.settlement.center;
@@ -806,7 +859,7 @@ mod tests {
                 if i >= 8 && !matches!(n.profession, Profession::Child | Profession::Bard) {
                     continue;
                 }
-                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral };
+                let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 77, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral, story: None };
                 let first = open(&n, &scene);
                 assert!(!first.text.is_empty() && !first.text.contains('{'), "{}", first.text);
                 assert_eq!(first.choices.last().map(|a| a.choice), Some(Choice::Farewell));
@@ -836,7 +889,7 @@ mod tests {
             .expect("a stablemaster somewhere");
         let broke = |_: &str| 0;
         let rich = |id: &str| if id == "rpg:gold_coin" { 50 } else { 0 };
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke, held: None, standing: crate::rpg::faction::Standing::Neutral };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke, held: None, standing: crate::rpg::faction::Standing::Neutral, story: None };
         assert!(open(&keeper, &scene).choices.iter().any(|a| a.choice == Choice::Stables));
         let page = answer(&keeper, &scene, Choice::Stables).view.unwrap();
         let buy = page.choices.iter().find_map(|a| match a.choice {
@@ -874,7 +927,7 @@ mod tests {
             "minecraft:iron_ingot" | "minecraft:blaze_powder" => 64,
             _ => 0,
         };
-        let empty = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &rich, held: None, standing: crate::rpg::faction::Standing::Neutral };
+        let empty = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &rich, held: None, standing: crate::rpg::faction::Standing::Neutral, story: None };
         assert!(open(&smith, &empty).choices.iter().any(|a| a.choice == Choice::Forge));
         let nothing = answer(&smith, &empty, Choice::Forge).view.unwrap();
         assert_eq!(nothing.choices.len(), 1, "nothing in hand: only Back");
@@ -908,7 +961,7 @@ mod tests {
         let s = &plan.settlements[0];
         let layout = index.layout(s.id).unwrap();
         let smith = residents(&plan, layout).into_iter().map(|id| npc(&plan, layout, id).unwrap()).find(|n| n.profession.trades()).unwrap();
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: Standing::Hostile };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: Standing::Hostile, story: None };
         let first = open(&smith, &scene);
         assert!(first.text.contains("We know what you've done"), "{}", first.text);
         assert!(!first.choices.iter().any(|a| matches!(a.choice, Choice::Work | Choice::Trade | Choice::Forge | Choice::Stables)));
@@ -930,7 +983,7 @@ mod tests {
         let layout = index.layout(s.id).unwrap();
         for slot in 0..4 {
             let n = crate::rpg::npc::traveller(&plan, NpcId { settlement: crate::rpg::npc::TRAVELLER, plot: 0, slot }).unwrap();
-            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral };
+            let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral, story: None };
             let first = open(&n, &scene);
             assert!(!first.title.contains(&s.name), "{}", first.title);
             let work = answer(&n, &scene, Choice::Work).view.unwrap();
@@ -953,7 +1006,7 @@ mod tests {
             .map(|id| npc(&plan, layout, id).unwrap())
             .find_map(|n| (0..5u64).map(|d| d * 24000 + 3000).find(|t| !generate::offers(&plan, &index, &n, t / 24000).is_empty()).map(|t| (n, t)))
             .unwrap();
-        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time, player: "Steve", entity: 1, index: &index, quests: &log, have: &have, held: None, standing: crate::rpg::faction::Standing::Neutral, story: None };
         let work = answer(&n, &scene, Choice::Work).view.unwrap();
         let first = work.choices.iter().find(|a| matches!(a.choice, Choice::Offer(_))).unwrap().choice;
         let Choice::Offer(i) = first else { unreachable!() };

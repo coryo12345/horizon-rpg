@@ -22,6 +22,7 @@ pub mod registry;
 pub mod session;
 pub mod skills;
 pub mod spells;
+pub mod story;
 pub mod text;
 pub mod trials;
 pub mod worldgen;
