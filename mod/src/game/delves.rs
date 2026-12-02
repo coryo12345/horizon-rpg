@@ -414,7 +414,17 @@ pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'
     if let Some(stack) = whistle {
         event.drops.push(mod_api::ItemDrop::new(stack, at, [0.0, 0.3, 0.0], 10));
     }
-    // Coins go straight to whoever struck the last blow (the death hook knows who).
+    // Coins go straight to whoever struck the last blow (the death hook knows who), and now and
+    // then an artifact no one has found yet.
+    if let Some(p) = with(|s| s.killer).and_then(|u| host.player(u)) {
+        let (roll, pick) = with(|s| {
+            let r = s.rng.get_or_insert_with(|| Rng::new(7));
+            (r.f64(), r.next_u64())
+        });
+        if let Some(a) = super::artifacts::boss_drop(host, b.theme, roll, pick) {
+            super::artifacts::grant(host, p, a);
+        }
+    }
     if let Some(p) = with(|s| s.killer.take()).and_then(|u| host.player(u)) {
         give_coins(host, p, coins);
         let _ = p.tell(host, text::line([text::colored("You find ", GREY), text::colored(crate::rpg::economy::price_words(coins), GOLD), text::colored(" on the body.", GREY)]));

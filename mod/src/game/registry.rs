@@ -128,6 +128,9 @@ pub fn register(r: &mut dyn Registrar) {
     for id in ids.chain(extra) {
         items.insert(id.to_string(), r.item_key(id));
     }
+    for a in crate::rpg::artifacts::Artifact::ALL {
+        items.insert(a.item(), r.item_key(&a.item()));
+    }
     let mut named_effects = HashMap::new();
     for b in crate::rpg::trial::Blessing::ALL {
         for (id, _) in b.effects() {

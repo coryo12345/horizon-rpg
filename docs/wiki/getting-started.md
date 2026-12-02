@@ -16,6 +16,7 @@ The realm is planned when a world is created: kingdoms, their capitals, towns, v
 | `O` | Ability bar: put abilities and spells in slots, on any page |
 | `U` | Spellbook |
 | `J` or `M` | Map & Journal |
+| `H` | Call the artifacts you bear back to you |
 | Right-click a person | Talk: news, directions, work (quests), trade |
 | Right-click a shrine's altar | Start a shrine trial |
 

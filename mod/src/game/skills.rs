@@ -37,6 +37,14 @@ pub fn on_incoming_damage(event: &mut LivingIncomingDamageEvent<'_>) -> Flow {
             if out.critical {
                 sessions.notify(attacker, Notice::Callout("Critical hit!"));
             }
+            // Dawnstring: its arrows strike the undead three times as hard, and burn.
+            if skill == Skill::Archery && sessions.players.get(&attacker).is_some_and(|s| s.dawnstring) {
+                if super::spells::is_undead(event.kind) {
+                    event.container.set_new_damage(event.container.new_damage() * 3.0);
+                }
+                let damage = event.container.new_damage();
+                sessions.imbued.push(super::session::ImbuedHit { player: attacker, target: event.entity as u32, imbue: crate::rpg::loot::Imbue::Flame, damage, roll: 1.0 });
+            }
             // An imbued weapon's element: Radiant now (it changes the damage), the rest after.
             let imbue = sessions.players.get(&attacker).and_then(|s| s.gear.imbue);
             if let Some(imbue) = imbue

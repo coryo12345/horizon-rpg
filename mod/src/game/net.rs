@@ -143,6 +143,7 @@ fn handle_request(packet: Packet, cx: &mut dyn IPayloadContext) -> Result<(), St
         Request::PinQuest { index } => super::quests::pin(player, index as usize),
         Request::Buy { entity, line } => super::shops::buy(host, player, entity, line as usize),
         Request::Sell { entity, item, all } => super::shops::sell(host, player, entity, &item, all),
+        Request::CallArtifacts => super::artifacts::call_home(host, player),
         other => super::abilities::on_request(host, player, other),
     }
     Ok(())

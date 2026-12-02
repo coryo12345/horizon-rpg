@@ -13,5 +13,9 @@
   "key.rpg.journal": "Quest journal",
   "item.rpg.wand": "Wand",
   "item.rpg.staff": "Staff",
-  "item.rpg.whistle": "Riding Whistle"
+  "item.rpg.whistle": "Riding Whistle",
+  "item.rpg.thunderfall": "Thunderfall",
+  "item.rpg.dawnstring": "Dawnstring",
+  "item.rpg.verdant_lantern": "The Verdant Lantern",
+  "item.rpg.hourglass": "The Hourglass of Echoes"
 }

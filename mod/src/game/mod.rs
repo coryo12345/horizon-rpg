@@ -5,6 +5,7 @@ pub mod magic;
 pub mod net;
 pub mod npc;
 pub mod abilities;
+pub mod artifacts;
 pub mod attachments;
 pub mod client;
 pub mod commands;

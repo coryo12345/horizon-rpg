@@ -244,8 +244,10 @@ pub fn on_tick(host: &mut dyn ServerHost) {
     }
     for player in host.players().server_players() {
         let stats = stats_of(host, player);
+        let dawnstring = super::artifacts::dawnstring_held(host, player);
         if let Some(s) = session::lock().players.get_mut(&player.uuid()) {
             s.gear = stats;
+            s.dawnstring = dawnstring;
         }
     }
 }

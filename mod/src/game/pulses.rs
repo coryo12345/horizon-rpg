@@ -20,6 +20,8 @@ pub enum Pulse {
     Slam { player: u128, damage: f32, tries: u8 },
     /// Arrow Rain: one wave.
     ArrowWave { player: u128, at: [f64; 3], arrows: u32, damage: f32, left: u32 },
+    /// One pulse of Dawnstring's Sunfall.
+    Sunbeam { player: u128, at: [f64; 3], last: bool },
     /// Meteor: falling (`step` of 4), then the impact.
     Meteor { player: u128, at: [f64; 3], power: f32, radius: f64, step: u8 },
     /// Glacial Spike: the line of spikes advancing.
@@ -149,6 +151,7 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, pulse: Pulse) {
     let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return };
     match pulse {
         Pulse::Dismiss { entity } => dismiss(host, entity),
+        Pulse::Sunbeam { player, at, last } => super::artifacts::sunbeam(host, player, at, last),
         Pulse::Spin { player, damage } => {
             let Some(ctx) = caster(host, level, player) else { return };
             for e in ctx.targets(host, 3.5, None) {

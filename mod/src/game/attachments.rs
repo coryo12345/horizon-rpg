@@ -173,6 +173,28 @@ pub static DELVES: AttachmentType<Cleared> = AttachmentType {
     sync: false,
 };
 
+/// The world's artifacts: which were found, and who bears them.
+#[derive(Clone, Debug, Default)]
+pub struct StoredLedger(pub crate::rpg::artifacts::Ledger);
+
+impl Codec for StoredLedger {
+    fn encode(&self, w: &mut Writer) {
+        self.0.encode(w);
+    }
+    fn decode(r: &mut Reader<'_>) -> DecodeResult<Self> {
+        Ok(StoredLedger(crate::rpg::artifacts::Ledger::decode(r)?))
+    }
+}
+
+pub static ARTIFACTS: AttachmentType<StoredLedger> = AttachmentType {
+    namespace: MOD_ID,
+    name: "artifacts",
+    default: StoredLedger::default,
+    codec: Some(AttachmentCodec { encode: encode::<StoredLedger>, decode: decode::<StoredLedger> }),
+    copy_on_death: false,
+    sync: false,
+};
+
 /// The delve a boss guards (on the boss's entity).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StoredBoss(pub Option<u16>);

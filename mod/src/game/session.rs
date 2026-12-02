@@ -47,6 +47,8 @@ pub struct Session {
     pub buffs: Vec<(Ability, u64)>,
     /// What worn and held gear adds (refreshed each second).
     pub gear: crate::rpg::loot::GearStats,
+    /// Holding Dawnstring (its arrows burn the undead).
+    pub dawnstring: bool,
     /// Whether this session's client has the realm's map.
     pub atlas_sent: bool,
 }
@@ -142,6 +144,7 @@ impl Sessions {
             notices: Vec::new(),
             buffs: Vec::new(),
             gear: Default::default(),
+            dawnstring: false,
             atlas_sent: false,
         });
     }

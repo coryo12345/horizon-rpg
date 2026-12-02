@@ -382,6 +382,27 @@ balance, server guide), settlement walls and gates.
       silver taken), imbued Flame (a husk burned), honed an enchanted sword (Sharpness kept),
       the page offers the next step after honing.
 
+- [x] **Artifacts.** Core `rpg/artifacts.rs`: four one-of-a-kind items (Thunderfall the storm
+      hammer, Dawnstring the sun bow, the Verdant Lantern, the Hourglass of Echoes), each with a
+      use power and a sneak-use power and cooldowns, where each can be found (delve themes,
+      shrines), the `Ledger` (found by whom and when, who bears each; codec, level attachment
+      `ARTIFACTS`), the Lantern's construct shapes and the Hourglass's echoes. Adapter
+      `game/artifacts.rs`: items with their own drawn textures (`tools/gen_artifacts.py`),
+      unbreakable, glinting; Thunderfall's throw is an item display flying out and back
+      (smiting foes it passes, back to the same slot); Stormcall's lightning is drawn, not real
+      (real bolts burn towns); Sunfall is a pulse column; Lantern bridges and walls are lime
+      glass placed only in air and removed after 15 s (and on shutdown); Rewind teleports to
+      the oldest of 3 s of echoes and restores the health of then; Stillness freezes foes.
+      Dawnstring's arrows burn and triple damage to undead. Dropped artifacts are invulnerable
+      and never expire (`item_expire`); `H` (`Request::CallArtifacts`, protocol 4) calls home
+      the bearer's artifacts lying in loaded places. Bosses (25%, by theme) and won shrine
+      trials (1 in 12) grant an unfound artifact; the world hears of it. `/rpg artifacts`,
+      `/rpg artifact <key>` (op). Wiki page `artifacts.md`. **Verified in game:** granted
+      once only (second refused), Thunderfall's throw hit two husks and came back to its slot,
+      Stormcall killed the husk in range only, Lantern bridge and wall appeared and faded,
+      Rewind returned position and full health, Sunfall burned a husk, a dropped Thunderfall
+      answered `H` from 25 blocks.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

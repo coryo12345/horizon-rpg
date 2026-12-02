@@ -13,6 +13,8 @@ pub const LOADOUT: &str = "loadout";
 pub const MAP: &str = "map";
 /// Shows the ability bar's next page.
 pub const NEXT_PAGE: &str = "bar_page";
+/// Calls the artifacts you bear back to you.
+pub const CALL: &str = "call_artifacts";
 /// Ability bar slots, in order.
 pub const SLOTS: [&str; BAR_SLOTS] = ["ability_1", "ability_2", "ability_3", "ability_4", "ability_5"];
 // Slot 5 was B, which Horizon itself uses for its emote wheel.
@@ -34,6 +36,7 @@ pub fn register(registrar: &mut dyn Registrar) {
     registrar.register_key_mapping(key(LOADOUT, "Ability bar setup", "o"));
     registrar.register_key_mapping(key(MAP, "Map", "m"));
     registrar.register_key_mapping(key(NEXT_PAGE, "Next ability bar page", "g"));
+    registrar.register_key_mapping(key(CALL, "Call your artifacts", "h"));
     for (i, id) in SLOTS.iter().enumerate() {
         registrar.register_key_mapping(key(id, &format!("Ability slot {}", i + 1), SLOT_KEYS[i]));
     }
@@ -99,6 +102,13 @@ pub fn poll(host: &mut dyn ClientHost) {
         state::lock().page = Page::Journal;
         super::atlas::lock().view = None;
         host.mod_screen_open(MOD_ID);
+    }
+    let mut call = false;
+    while host.consume_click(MOD_ID, CALL) {
+        call = true;
+    }
+    if call && host.playing() {
+        net::send(host, &Request::CallArtifacts);
     }
     let mut next = false;
     while host.consume_click(MOD_ID, NEXT_PAGE) {

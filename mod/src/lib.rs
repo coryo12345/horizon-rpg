@@ -8,7 +8,7 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
-    EffectApplicable, EntityInteractSpecificEvent, EntityMountEvent, PlayLevelSoundAtPositionEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
+    EffectApplicable, EntityInteractSpecificEvent, EntityMountEvent, ItemExpireEvent, PlayLevelSoundAtPositionEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
     ClientHost, ClientTickPostEvent, GuiRenderPostEvent, HostSide, LevelTickPostEvent, LivingDropsEvent, RightClickItemEvent, RightClickBlockEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenMouseDraggedPostEvent, ScreenRenderPostEvent,
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
@@ -70,6 +70,7 @@ impl Hooks for Mod {
         if let ServerTickPhase::ServerTickEnd { .. } = event.phase {
             game::players::on_tick_end(host);
             game::mounts::on_server_tick(host);
+            game::artifacts::on_server_tick(host);
         }
     }
 
@@ -89,7 +90,9 @@ impl Hooks for Mod {
         game::worldgen::on_chunk_load(event);
     }
 
-    fn server_stopped(&self, _host: &mut dyn ServerHost, _event: &mut ServerStoppedEvent) {
+    fn server_stopped(&self, host: &mut dyn ServerHost, _event: &mut ServerStoppedEvent) {
+        game::artifacts::clear_constructs(host);
+        game::artifacts::on_server_stopped();
         game::players::on_server_stopped();
         game::npc::on_server_stopped();
         game::delves::on_server_stopped();
@@ -103,8 +106,15 @@ impl Hooks for Mod {
         Flow::Continue
     }
 
+    fn item_expire(&self, _host: &mut dyn ServerHost, event: &mut ItemExpireEvent<'_>) {
+        game::artifacts::on_item_expire(event);
+    }
+
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         game::npc::on_join(event);
+        if event.kind == "minecraft:item" {
+            game::artifacts::on_join_item(host, event.entity);
+        }
         if matches!(event.kind, "minecraft:wolf" | "minecraft:horse" | "minecraft:donkey" | "minecraft:camel" | "minecraft:skeleton_horse") {
             game::pulses::on_join(host, event.entity);
         }
@@ -184,7 +194,10 @@ impl Hooks for Mod {
         game::trials::on_right_click_block(host, event)
     }
 
-    fn right_click_item(&self, host: HostSide<'_>, event: &mut RightClickItemEvent<'_>) -> Flow {
+    fn right_click_item(&self, mut host: HostSide<'_>, event: &mut RightClickItemEvent<'_>) -> Flow {
+        if matches!(game::artifacts::on_right_click_item(host.reborrow(), event), Flow::Cancel) {
+            return Flow::Cancel;
+        }
         if game::mounts::is_whistle(event) {
             return game::mounts::on_right_click_item(host, event);
         }

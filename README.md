@@ -36,6 +36,10 @@ registry.
   blessings.
 * **The forge**: blacksmiths hone gear to +5, reforge its affixes, and imbue weapons with an
   element (Flame, Frost, Venom, Storm, Radiant, Vampiric) that acts on every hit.
+* **Artifacts**: one-of-a-kind items, each found once per world and passed hand to hand:
+  Thunderfall (a hammer you hurl and call back), Dawnstring (a sun bow that brings down
+  Sunfall), the Verdant Lantern (bridges, walls and fists of light) and the Hourglass of Echoes
+  (step back three seconds).
 
 **Wiki:** [docs/wiki/index.md](docs/wiki/index.md) (or open `docs/wiki/html/index.html` in a
 browser): skills, abilities, spells, gear, items and recipes, prices, quests, the realm, delves,
@@ -54,6 +58,7 @@ Progress and details: [docs/PROGRESS.md](docs/PROGRESS.md). Design:
 | `G` | Next ability bar page (three pages of five slots) |
 | `U` | Spellbook |
 | `J` / `M` | Map & Journal |
+| `H` | Call the artifacts you bear back to you |
 | Right-click an NPC | Talk (quests, trade, rumours, directions) |
 | Right-click a shrine's altar | Start its trial |
 

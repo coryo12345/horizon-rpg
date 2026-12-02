@@ -7,7 +7,7 @@ use crate::rpg::util::codec::{Codec, DecodeError, DecodeResult, Reader, Writer};
 
 /// Bumped when a message's meaning changes incompatibly. Part of the channel's version, so
 /// mismatched clients are refused at join with a clear reason.
-pub const PROTOCOL: &str = "3";
+pub const PROTOCOL: &str = "4";
 
 /// Client → server.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub enum Request {
     Sell { entity: u32, item: String, all: bool },
     /// Show this page of the ability bar.
     BarPage { page: u8 },
+    /// Call the artifacts you bear back to you.
+    CallArtifacts,
 }
 
 mod tag {
@@ -42,6 +44,7 @@ mod tag {
     pub const BUY: u8 = 7;
     pub const SELL: u8 = 8;
     pub const BAR_PAGE: u8 = 9;
+    pub const CALL_ARTIFACTS: u8 = 10;
 }
 
 impl Codec for Request {
@@ -88,6 +91,7 @@ impl Codec for Request {
                 w.u8(tag::BAR_PAGE);
                 w.u8(*page);
             }
+            Request::CallArtifacts => w.u8(tag::CALL_ARTIFACTS),
         }
     }
 
@@ -109,6 +113,7 @@ impl Codec for Request {
                 p if (p as usize) < BAR_PAGES => Ok(Request::BarPage { page: p }),
                 _ => Err(DecodeError::Invalid("bar page")),
             },
+            tag::CALL_ARTIFACTS => Ok(Request::CallArtifacts),
             _ => Err(DecodeError::Invalid("request tag")),
         }
     }
@@ -132,6 +137,7 @@ mod tests {
             Request::Sell { entity: 9, item: "minecraft:wheat".into(), all: true },
             Request::UseSlot { slot: 14 },
             Request::BarPage { page: 2 },
+            Request::CallArtifacts,
         ] {
             assert_eq!(Request::from_bytes(&req.to_bytes()).unwrap(), req);
         }

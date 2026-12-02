@@ -43,6 +43,7 @@ fn main() {
         Page { file: "adventure", title: "Delves, Bosses and Trials", body: adventure() },
         Page { file: "npcs", title: "People", body: npcs() },
         Page { file: "mounts", title: "Mounts", body: mounts() },
+        Page { file: "artifacts", title: "Artifacts", body: artifacts() },
         Page { file: "commands", title: "Commands and Settings", body: commands() },
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/wiki");
@@ -83,6 +84,7 @@ fn index() -> String {
         ("adventure", "Delves, Bosses and Trials", "dungeons, bosses and shrine trials"),
         ("npcs", "People", "residents, travellers, professions and traits"),
         ("mounts", "Mounts", "riding whistles, breeds, training and where to get a steed"),
+        ("artifacts", "Artifacts", "one-of-a-kind items with powers of their own"),
         ("commands", "Commands and Settings", "chat commands and the server settings file"),
     ] {
         let _ = writeln!(s, "- [{title}]({file}.md): {what}");
@@ -93,7 +95,7 @@ fn index() -> String {
 fn getting_started() -> String {
     let mut s = String::new();
     s.push_str("## Start in a new world\n\nThe realm is planned when a world is created: kingdoms, their capitals, towns, villages and hamlets, the roads between them and the places along the roads. Existing worlds don't get it. You spawn near a starter village.\n\n");
-    s.push_str("## Keys\n\n| Key | Does |\n|---|---|\n| `Z` `X` `C` `V` `R` | Use the ability bar's five slots |\n| `G` | Next ability bar page (three pages of five) |\n| `K` | Character sheet: skills, levels and passives |\n| `O` | Ability bar: put abilities and spells in slots, on any page |\n| `U` | Spellbook |\n| `J` or `M` | Map & Journal |\n| Right-click a person | Talk: news, directions, work (quests), trade |\n| Right-click a shrine's altar | Start a shrine trial |\n\nAll keys can be changed in Options > Controls > Horizon RPG. The ability bar beside the hotbar shows each slot's key.\n\n");
+    s.push_str("## Keys\n\n| Key | Does |\n|---|---|\n| `Z` `X` `C` `V` `R` | Use the ability bar's five slots |\n| `G` | Next ability bar page (three pages of five) |\n| `K` | Character sheet: skills, levels and passives |\n| `O` | Ability bar: put abilities and spells in slots, on any page |\n| `U` | Spellbook |\n| `J` or `M` | Map & Journal |\n| `H` | Call the artifacts you bear back to you |\n| Right-click a person | Talk: news, directions, work (quests), trade |\n| Right-click a shrine's altar | Start a shrine trial |\n\nAll keys can be changed in Options > Controls > Horizon RPG. The ability bar beside the hotbar shows each slot's key.\n\n");
     s.push_str("## A first hour\n\n1. Mine, chop, fight and farm: every skill levels as you do it (see [Skills](skills.md)). Level-ups unlock passives and abilities.\n2. You start with Leap and the Firebolt spell on your bar. Press `O` to arrange the bar; `G` flips between its three pages.\n3. Walk into the village and right-click people. Ask \"Need a hand with anything?\" for quests; accepted quests appear in the journal (`J`) and on the map with a marker.\n4. Traders (blacksmiths, innkeepers, merchants, stallkeepers) buy and sell for coins.\n5. Open the map (`M`) to see where you've been, the roads, towns and the kingdom you're in. Capitals are always marked.\n6. Spell tomes drop from monsters (witches and evokers most); read one to learn its spell.\n7. When you're ready, find a delve (`/rpg realm delve`) and face its boss.\n\n");
     s.push_str("## Screens\n\nThe mod's screens share tabs down their left side: Character, Ability Bar, Spellbook, and Map & Journal.\n");
     s
@@ -408,6 +410,23 @@ fn mounts() -> String {
     s
 }
 
+fn artifacts() -> String {
+    use rpg_core_tests::rpg::artifacts::{Artifact, CONSTRUCT_TICKS, ECHO_TICKS};
+    let mut s = String::from("Artifacts are one of a kind: each exists **once in a world**. When someone finds one, everyone hears of it, and it can never be found again. Whoever carries an artifact bears it: give it to a friend and it's theirs. `/rpg artifacts` tells who found each and who bears it now.\n\nArtifacts never break, never despawn when dropped, and can't burn. Press `H` and any artifact you bear lying on the open ground in a loaded place flies back to you (not from inside a chest).\n\n## Where they are\n\n- Delve bosses: a boss that falls has a 1 in 4 chance of carrying an artifact no one has found yet, if one belongs to its kind of delve. It goes straight to whoever struck the last blow.\n- Shrines: a won trial now and then grants one (1 in 12).\n\n## The artifacts\n\n");
+    for a in Artifact::ALL {
+        let (themes, shrines) = a.sources();
+        let mut whence: Vec<String> = themes.iter().map(|t| format!("{:?} delve bosses", t).to_lowercase()).collect();
+        if shrines {
+            whence.push("shrine trials".into());
+        }
+        let (p, sp) = (a.power(), a.sneak_power());
+        let cd = |t: u64| if t == 0 { String::new() } else { format!(" ({}s cooldown)", t / 20) };
+        let _ = writeln!(s, "### {}\n\n*{}*\n\n- **Use · {}**: {}{}\n- **Sneak + use · {}**: {}{}\n- Found with: {}.\n", a.name(), a.legend(), p.name, p.describe, cd(p.cooldown_ticks), sp.name, sp.describe, cd(sp.cooldown_ticks), whence.join(", "));
+    }
+    let _ = writeln!(s, "Thunderfall in the hand is a heavy hammer too (10 attack damage). Its throw reaches 24 blocks, striking each foe it passes once on the way out and once on the way back. The Verdant Lantern's bridges and walls are blocks of green light that fade after {} seconds (and only fill empty space). The Hourglass remembers {} seconds.", CONSTRUCT_TICKS / 20, ECHO_TICKS / 20);
+    s
+}
+
 fn commands() -> String {
     let mut s = String::from("## Commands\n\n| Command | Who | Does |\n|---|---|---|\n");
     for (c, who, what) in [
@@ -418,6 +437,8 @@ fn commands() -> String {
         ("/rpg realm [place]", "anyone", "kingdoms and nearby settlements, or the nearest places of a kind (shrine, delve, inn, ...)"),
         ("/rpg delve", "anyone", "the nearest delve, its boss and where it waits"),
         ("/rpg npcs", "anyone", "residents nearby and where they're heading"),
+        ("/rpg artifacts", "anyone", "the world's artifacts: who found them, who bears them"),
+        ("/rpg artifact <name>", "operator", "grant an artifact that hasn't been found (thunderfall, dawnstring, verdant_lantern, hourglass)"),
         ("/rpg setlevel <player> <skill> <level>", "operator", "set a skill's level"),
         ("/rpg addxp <player> <skill> <amount>", "operator", "add skill XP"),
         ("/rpg resetcooldowns [player]", "operator", "clear ability cooldowns"),
