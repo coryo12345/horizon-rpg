@@ -316,10 +316,16 @@ fn realm(host: &mut dyn ServerHost, cmd: &CommandInvocation, source: Option<Play
     let mut pois: Vec<_> = plan.pois.iter().filter(|p| kind.is_none_or(|k| p.kind == k)).collect();
     pois.sort_by(|a, b| crate::rpg::world::plan::dist(a.pos, here).total_cmp(&crate::rpg::world::plan::dist(b.pos, here)));
     lines.push(text::colored("Nearest places:", WHITE));
-    for p in pois.iter().take(if kind.is_some() { 6 } else { 4 }) {
+    for p in pois.iter().take(if kind.is_some() { 8 } else { 4 }) {
         let d = crate::rpg::world::plan::dist(p.pos, here) as i32;
         let dir = crate::rpg::npc::dialogue::compass(here, p.pos);
-        lines.push(text::colored(format!("  {} at {}, {} ({d} blocks {dir})", p.kind.name(), p.pos[0], p.pos[1]), GREY));
+        // Delves by name ("the Great Hollow Crypt"), so the great ones stand out.
+        let what = if p.kind == crate::rpg::world::plan::PoiKind::Dungeon {
+            format!("delve: {}", crate::rpg::boss::Boss::delve_name(plan, p.id))
+        } else {
+            p.kind.name().to_string()
+        };
+        lines.push(text::colored(format!("  {what} at {}, {} ({d} blocks {dir})", p.pos[0], p.pos[1]), GREY));
     }
     lines
 }

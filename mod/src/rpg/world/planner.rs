@@ -112,7 +112,7 @@ pub fn plan_on_grid(seed: u64, grid: &TerrainGrid, config: &PlanConfig) -> World
         height: (0..grid.size * grid.size).map(|i| if grid.water[i] { 0 } else { grid.height[i].clamp(1, 255) as u8 }).collect(),
         owner: owner.iter().map(|o| o.map_or(0, |k| (k + 1).min(255) as u8)).collect(),
     };
-    WorldPlan { seed, radius: config.radius, kingdoms, settlements, roads, pois, land: Some(land) }
+    WorldPlan { seed, radius: config.radius, kingdoms, settlements, roads, pois, land: Some(land), great_delves: true }
 }
 
 const TITLES: [&str; 6] = ["Kingdom of", "Duchy of", "Realm of", "Principality of", "March of", "Free Cities of"];

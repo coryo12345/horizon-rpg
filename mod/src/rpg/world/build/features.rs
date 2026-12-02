@@ -44,7 +44,7 @@ pub fn build(f: &Feature) -> Build {
             PoiKind::Ruin => ruin(&mut b, &mut rng),
             PoiKind::Farmstead => farmstead(&mut b, &mut rng),
             // Previews only: worldgen builds delves knowing the surface height.
-            PoiKind::Dungeon => return super::dungeon::build(f.seed, super::dungeon::FLOOR_Y + 60, text(0)),
+            PoiKind::Dungeon => return super::dungeon::build(f.seed, f.texts.get(1).is_some_and(|t| t == "great"), super::dungeon::FLOOR_Y + 60, text(0)),
         },
     }
     b

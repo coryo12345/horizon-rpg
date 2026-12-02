@@ -102,6 +102,14 @@ pub fn sync_saved_plan(host: &mut dyn ServerHost, level: LevelRef) {
         (None, Some(plan)) => {
             insert_realm(seed, plan);
         }
+        // Planned afresh before the saved plan was read: the saved one decides what the world
+        // has (an older world has no Great Delves, and its delves must match what was built).
+        (Some(realm), Some(plan)) if realm.plan.great_delves != plan.great_delves => {
+            if let Ok(mut plans) = PLANS.lock() {
+                plans.retain(|(s, _)| *s != seed);
+            }
+            insert_realm(seed, plan);
+        }
         (Some(_), Some(_)) => {}
         // Not planned yet (no new terrain since the world was made): try again later.
         (None, None) => return,
@@ -422,7 +430,8 @@ impl FeaturePiece {
     fn new(feature: Feature, origin: [i32; 3]) -> Option<Self> {
         let mut build = match feature.kind {
             FeatureKind::Poi(PoiKind::Dungeon) => {
-                crate::rpg::world::build::dungeon::build(feature.seed, origin[1], feature.texts.first().map_or("", |s| s.as_str()))
+                let big = feature.texts.get(1).is_some_and(|t| t == "great");
+                crate::rpg::world::build::dungeon::build(feature.seed, big, origin[1], feature.texts.first().map_or("", |s| s.as_str()))
             }
             _ => features::build(&feature),
         };
@@ -501,7 +510,7 @@ impl StructurePiece for FeaturePiece {
         for chest in &self.build.chests {
             if area.is_inside(chest.pos) {
                 let nbt: Compound = [
-                    ("id".into(), Tag::String("minecraft:chest".into())),
+                    ("id".into(), Tag::String(chest.block_entity.into())),
                     ("LootTable".into(), Tag::String(chest.loot_table.into())),
                     ("LootTableSeed".into(), Tag::Long(self.feature.seed as i64 ^ chest.pos[0] as i64)),
                 ]
@@ -513,13 +522,18 @@ impl StructurePiece for FeaturePiece {
             let block = [spawn.pos[0].floor() as i32, spawn.pos[1] as i32, spawn.pos[2].floor() as i32];
             if area.is_inside(block) {
                 let pos = Tag::List(spawn.pos.iter().map(|v| Tag::Double(v.to_bits())).collect());
-                let nbt: Compound = [
+                let mut nbt: Compound = [
                     ("id".into(), Tag::String(spawn.kind.into())),
                     ("Pos".into(), pos),
                     ("PersistenceRequired".into(), Tag::Byte(1)),
                     ("horizon:finalize".into(), Tag::Byte(1)),
                 ]
                 .into();
+                if spawn.elite {
+                    for (k, v) in super::delves::elite_nbt(spawn.kind).iter() {
+                        nbt.insert(k.clone(), v.clone());
+                    }
+                }
                 ctx.entity(nbt);
             }
         }

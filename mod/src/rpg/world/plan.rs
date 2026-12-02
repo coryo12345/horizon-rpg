@@ -257,6 +257,9 @@ pub struct WorldPlan {
     /// The land as planned: a coarse grid of heights, water and kingdom borders, for maps.
     /// None for plans saved before it was kept.
     pub land: Option<Land>,
+    /// Whether its delves may be Great Delves (plans made since there were any; an older
+    /// world's delves were all built small, and must stay as built).
+    pub great_delves: bool,
 }
 
 /// A coarse picture of the planned area, one cell per terrain sample.
@@ -417,6 +420,8 @@ impl Codec for WorldPlan {
         // Added later: plans saved before have nothing after the places.
         if let Some(land) = &self.land {
             land.encode(w);
+            // Added later still (always after a land map).
+            w.bool(self.great_delves);
         }
     }
 
@@ -479,6 +484,7 @@ impl Codec for WorldPlan {
             });
         }
         let land = if r.is_empty() { None } else { Some(Land::decode(r)?) };
-        Ok(WorldPlan { seed, radius, kingdoms, settlements, roads, pois, land })
+        let great_delves = if r.is_empty() { false } else { r.bool()? };
+        Ok(WorldPlan { seed, radius, kingdoms, settlements, roads, pois, land, great_delves })
     }
 }

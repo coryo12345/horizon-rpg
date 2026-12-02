@@ -34,6 +34,8 @@ struct Active {
     lair: [i32; 3],
     next_move: u64,
     enraged: bool,
+    /// How many times a Great Delve's lord has called its wardens.
+    rallied: u8,
 }
 
 #[derive(Default)]
@@ -123,19 +125,25 @@ pub fn on_tick(host: &mut dyn ServerHost) {
                 continue;
             }
             let b = Boss::of(&realm.plan, poi);
-            let entity = find_existing(host, level, lair, poi.id).or_else(|| spawn(host, &b, lair));
+            // A Great Delve's lord grows with the party that comes for it.
+            let party = players
+                .iter()
+                .filter(|(_, p)| ((p[0] - lair[0] as f64).powi(2) + (p[2] - lair[2] as f64).powi(2)).sqrt() < ARENA + 16.0)
+                .count()
+                .max(1);
+            let entity = find_existing(host, level, lair, poi.id).or_else(|| spawn(host, &b, lair, party));
             if let Some(entity) = entity {
                 let bar = format!("rpg:boss_{}", poi.id);
                 open_bar(host, &bar, &b);
-                with(|s| s.active.push(Active { boss: b, entity, bar, lair, next_move: now + 60, enraged: false }));
+                with(|s| s.active.push(Active { boss: b, entity, bar, lair, next_move: now + 60, enraged: false, rallied: 0 }));
             }
         }
     }
 
     // Run the fights.
-    let active: Vec<(u16, u32, String, [i32; 3], u64, bool, Boss)> =
-        with(|s| s.active.iter().map(|a| (a.boss.poi, a.entity, a.bar.clone(), a.lair, a.next_move, a.enraged, a.boss.clone())).collect());
-    for (poi, entity, bar, lair, next_move, enraged, b) in active {
+    let active: Vec<(u16, u32, String, [i32; 3], u64, bool, u8, Boss)> =
+        with(|s| s.active.iter().map(|a| (a.boss.poi, a.entity, a.bar.clone(), a.lair, a.next_move, a.enraged, a.rallied, a.boss.clone())).collect());
+    for (poi, entity, bar, lair, next_move, enraged, rallied, b) in active {
         let alive = host.entity(entity).and_then(|e| host.living(e)).and_then(|l| Some((l.health(host)?, l.max_health(host)?)));
         let fighters: Vec<PlayerRef> = players
             .iter()
@@ -163,8 +171,17 @@ pub fn on_tick(host: &mut dyn ServerHost) {
                 }
             }
         }
+        let frac = (health / max.max(1.0)) as f64;
+        if boss::rallies(b.great, frac, rallied) {
+            perform(host, level, entity, &b, Move::Rally, &fighters);
+            with(|s| {
+                if let Some(a) = s.active.iter_mut().find(|a| a.boss.poi == poi) {
+                    a.rallied += 1;
+                }
+            });
+            continue;
+        }
         if now >= next_move {
-            let frac = (health / max.max(1.0)) as f64;
             let mv = with(|s| s.rng.as_mut().map(|r| boss::choose(b.theme, frac, enraged, r))).unwrap_or(Move::Shockwave);
             perform(host, level, entity, &b, mv, &fighters);
             let cd = boss::cooldown(frac);
@@ -185,7 +202,8 @@ fn find_existing(host: &mut dyn ServerHost, level: LevelRef, lair: [i32; 3], poi
     found.into_iter().map(|e| e.id()).find(|id| matches!(BOSS.get_existing(host, Holder::Entity(*id)), Ok(Some(StoredBoss(Some(p)))) if p == poi))
 }
 
-fn spawn(host: &mut dyn ServerHost, b: &Boss, lair: [i32; 3]) -> Option<u32> {
+fn spawn(host: &mut dyn ServerHost, b: &Boss, lair: [i32; 3], party: usize) -> Option<u32> {
+    let health = b.health_for(party);
     let pos = [lair[0] as f64 + 0.5, lair[1] as f64, lair[2] as f64 + 0.5];
     let nbt: Compound = [("PersistenceRequired".into(), Tag::Byte(1))].into();
     let entity = host.summon(OVERWORLD, b.kind, pos, nbt)?;
@@ -193,12 +211,12 @@ fn spawn(host: &mut dyn ServerHost, b: &Boss, lair: [i32; 3]) -> Option<u32> {
     let e = host.entity(entity)?;
     let _ = e.set_custom_name(host, Some(text::bold(b.name.clone(), 0xE05AF2)));
     if let Some(l) = host.living(e) {
-        l.set_attribute_base(host, "minecraft:max_health", b.max_health);
+        l.set_attribute_base(host, "minecraft:max_health", health);
         l.set_attribute_base(host, "minecraft:attack_damage", b.attack);
         l.set_attribute_base(host, "minecraft:armor", b.armor);
         l.set_attribute_base(host, "minecraft:knockback_resistance", 0.6);
         l.set_attribute_base(host, "minecraft:follow_range", 32.0);
-        l.set_health(host, b.max_health as f32);
+        l.set_health(host, health as f32);
     }
     Some(entity)
 }
@@ -226,12 +244,35 @@ fn close_bar(host: &mut dyn ServerHost, id: &str) {
     }
 }
 
+/// A warden's body: a named, tougher guard (health, armour, a harder hit).
+pub fn elite_nbt(kind: &str) -> Compound {
+    let title = dungeon::Theme::ALL.iter().find(|t| t.warden() == kind).map_or("Warden", |t| t.warden_title());
+    let attribute = |id: &str, base: f64| Tag::Compound([("id".into(), Tag::String(id.into())), ("base".into(), Tag::Double(base.to_bits()))].into());
+    let name: Compound = [("text".into(), Tag::String(title.into())), ("color".into(), Tag::String("#E0A040".into()))].into();
+    [
+        ("PersistenceRequired".into(), Tag::Byte(1)),
+        ("CustomName".into(), Tag::Compound(name)),
+        ("CustomNameVisible".into(), Tag::Byte(1)),
+        (
+            "attributes".into(),
+            Tag::List(vec![attribute("minecraft:max_health", 70.0), attribute("minecraft:armor", 8.0), attribute("minecraft:attack_damage", 9.0), attribute("minecraft:knockback_resistance", 0.5)]),
+        ),
+        ("Health".into(), Tag::Float(70f32.to_bits())),
+        ("Tags".into(), Tag::List(vec![Tag::String("rpg_warden".into())])),
+    ]
+    .into()
+}
+
 /// Puts a delve's guards back in its rooms.
 fn repopulate(host: &mut dyn ServerHost, plan: &crate::rpg::world::WorldPlan, poi: &crate::rpg::world::plan::Poi) {
     let seed = Boss::seed(plan, poi.id);
-    let l = dungeon::layout(seed);
+    let l = dungeon::layout(seed, Boss::is_great(plan, poi.id));
     let mut rng = Rng::new(seed ^ 0x5EED);
     for r in l.rooms.iter().skip(1).filter(|r| !r.boss) {
+        if r.warden {
+            let pos = [(poi.pos[0] + r.center[0]) as f64 + 0.5, dungeon::FLOOR_Y as f64, (poi.pos[1] + r.center[1]) as f64 + 0.5];
+            host.summon(OVERWORLD, l.theme.warden(), pos, elite_nbt(l.theme.warden()));
+        }
         for _ in 0..2 {
             let kind = *rng.pick(l.theme.mobs()).unwrap_or(&"minecraft:zombie");
             let pos = [(poi.pos[0] + r.center[0]) as f64 + 0.5, dungeon::FLOOR_Y as f64, (poi.pos[1] + r.center[1]) as f64 + 0.5];
@@ -244,7 +285,7 @@ fn repopulate(host: &mut dyn ServerHost, plan: &crate::rpg::world::WorldPlan, po
 /// chest someone broke is put back.
 fn restock(host: &mut dyn ServerHost, level: LevelRef, plan: &crate::rpg::world::WorldPlan, poi: &crate::rpg::world::plan::Poi, day: u32) {
     let seed = Boss::seed(plan, poi.id);
-    for (i, (rel, block, table)) in dungeon::chests(seed).into_iter().enumerate() {
+    for (i, (rel, block, table)) in dungeon::chests(seed, Boss::is_great(plan, poi.id)).into_iter().enumerate() {
         let pos = [poi.pos[0] + rel[0], rel[1], poi.pos[1] + rel[2]];
         if !level.is_loaded(host, pos) {
             continue;
@@ -323,6 +364,15 @@ fn perform(host: &mut dyn ServerHost, level: LevelRef, entity: u32, b: &Boss, mv
                 level.play_sound(host, "minecraft:entity.ravager.roar", to, SoundSource::Hostile, 1.0, 1.0);
             }
         }
+        Move::Rally => {
+            // Two wardens answer, flanking their lord.
+            for side in [-1.0, 1.0] {
+                let pos = [at[0] + side * 3.0, at[1], at[2]];
+                host.summon(OVERWORLD, b.theme.warden(), pos, elite_nbt(b.theme.warden()));
+            }
+            particles(host, px.soul, 40, 3.0);
+            level.play_sound(host, "minecraft:event.raid.horn", at, SoundSource::Hostile, 2.0, 0.9);
+        }
         Move::Enrage => {
             if let Some(l) = host.living(e) {
                 l.add_effect(host, &ActiveEffect::new(fx.strength, 20 * 60 * 5, 1, false, true, true));
@@ -359,7 +409,7 @@ pub fn on_death(host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
     let mut cleared = load_cleared(host);
     cleared.0.insert(poi, day);
     save_cleared(host, cleared);
-    let delve = realm_for(with(|s| s.seed)).and_then(|r| r.plan.pois.get(poi as usize).map(|p| dungeon::name(Boss::seed(&r.plan, p.id))));
+    let delve = realm_for(with(|s| s.seed)).and_then(|r| r.plan.pois.get(poi as usize).map(|p| Boss::delve_name(&r.plan, p.id)));
     let line = text::line([
         text::bold(format!("{} ", b.name), 0xE05AF2),
         text::colored("has fallen", WHITE),
@@ -380,16 +430,21 @@ pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'
     let (pieces, coins, tome) = with(|s| {
         let r = s.rng.get_or_insert_with(|| Rng::new(7));
         // A boss never drops less than rare.
-        let pieces: Vec<Gear> = (0..2)
-            .map(|_| {
+        // A Great Delve's lord: three pieces, one at least epic, a tome always, twice the coin.
+        let (n, floor_rarity) = if b.great { (3, Rarity::Epic) } else { (2, Rarity::Rare) };
+        let pieces: Vec<Gear> = (0..n)
+            .map(|i| {
                 let g = Gear::random(b.level, 1.2, r);
+                let floor = if i == 0 { floor_rarity } else { Rarity::Rare };
                 match g.base_info() {
-                    Some(base) if g.rarity < Rarity::Rare => Gear::roll(base, Rarity::Rare, b.level, r),
+                    Some(base) if g.rarity < floor => Gear::roll(base, floor, b.level, r),
                     _ => g,
                 }
             })
             .collect();
-        (pieces, boss::coin_reward(b.level, r), r.chance(0.5).then(|| crate::rpg::magic::book::random_tome(r, 4)))
+        let coins = boss::coin_reward(b.level, r) * if b.great { 2 } else { 1 };
+        let tome = (b.great || r.chance(0.5)).then(|| crate::rpg::magic::book::random_tome(r, if b.great { 5 } else { 4 }));
+        (pieces, coins, tome)
     });
     for g in &pieces {
         gear::drop_gear(host, event, g, at);
@@ -427,6 +482,8 @@ pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'
             let r = s.rng.get_or_insert_with(|| Rng::new(7));
             (r.f64(), r.next_u64())
         });
+        // Great lords guard artifacts twice as often.
+        let roll = if b.great { roll / 2.0 } else { roll };
         if let Some(a) = super::artifacts::boss_drop(host, b.theme, roll, pick) {
             super::artifacts::grant(host, p, a);
         }
@@ -452,7 +509,7 @@ pub fn describe_nearest(host: &mut dyn ServerHost, player: PlayerRef) -> Option<
     let lair = Boss::lair(&realm.plan, poi);
     Some(format!(
         "Nearest delve: {} at {}, {} ({:.0} blocks {}) — {}, level {}, waits at {} {} {}; {}.",
-        dungeon::name(Boss::seed(&realm.plan, poi.id)),
+        Boss::delve_name(&realm.plan, poi.id),
         poi.pos[0],
         poi.pos[1],
         dist(poi.pos, here),

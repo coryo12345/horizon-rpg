@@ -40,7 +40,9 @@ pub fn feature(plan: &WorldPlan, index: &PlanIndex, anchor: Anchor) -> Option<Fe
             let texts = match p.kind {
                 PoiKind::Inn => vec![poi_inn_name(plan, id)],
                 PoiKind::Signpost => signpost_texts(plan, p.road, p.pos),
-                PoiKind::Dungeon => vec![crate::rpg::world::build::dungeon::name(seed)],
+                // The second text marks a Great Delve, so the piece rebuilds as it was planned.
+                PoiKind::Dungeon if crate::rpg::boss::Boss::is_great(plan, id) => vec![crate::rpg::boss::Boss::delve_name(plan, id), "great".into()],
+                PoiKind::Dungeon => vec![crate::rpg::boss::Boss::delve_name(plan, id)],
                 _ => Vec::new(),
             };
             Some(Feature { kind: FeatureKind::Poi(p.kind), seed, banner, texts })

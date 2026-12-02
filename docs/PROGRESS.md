@@ -435,7 +435,21 @@ balance, server guide), settlement walls and gates.
       residents took Skystfraness to Unfriendly then Hostile (the rival kingdom unmoved); a bard
       then greeted "We know what you've done" and offered only news, directions and farewell.
 
+- [x] **Great Delves (code and unit tests; not yet seen in game).** About a third of delves
+      (by seed) in worlds planned from now on are Great: 13-18 rooms on a 7x7 grid, two warden
+      rooms (a named elite with 70 health and a chest), rows of pressure-plate arrow traps
+      (dispensers below, loot table `rpg:traps/arrows`), a larger arena, and a lord ("Overlord of
+      the Deep") with 2.5x health that grows with the party (+60% a player), rallies two wardens
+      at 2/3 and 1/3 health, and drops 3 pieces (one epic+), a tome, double coin and artifacts
+      twice as often. `WorldPlan::great_delves` (codec, false for older saved plans; the saved
+      plan's flag wins over a fresh one) keeps old worlds' delves exactly as built; the feature
+      piece carries "great" so it rebuilds as planned. `/rpg realm delve` names delves.
+      **Not verified in game:** the test world's two nearby delves weren't Great.
+
 ### Still open
+- See a Great Delve in game (a new world; `/rpg realm delve` names them): traps, wardens,
+  rally, party scaling.
+- From the owner's list: a main story; custom armour and weapon designs.
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.
 - A balance pass from real play (XP curve, quest rewards, boss health, gear values); every knob

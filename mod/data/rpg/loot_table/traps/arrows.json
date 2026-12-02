@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:arrow",
+          "functions": [{ "function": "minecraft:set_count", "count": { "min": 12, "max": 24 } }]
+        }
+      ]
+    }
+  ]
+}

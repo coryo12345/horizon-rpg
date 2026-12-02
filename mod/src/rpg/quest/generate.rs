@@ -25,7 +25,7 @@ pub fn poi_name(plan: &WorldPlan, p: &Poi) -> String {
         PoiKind::MerchantCamp => "the merchants' camp".into(),
         PoiKind::Shrine => "the wayside shrine".into(),
         PoiKind::Ruin => "the old ruin".into(),
-        PoiKind::Dungeon => crate::rpg::world::build::dungeon::name(crate::rpg::boss::Boss::seed(plan, p.id)),
+        PoiKind::Dungeon => crate::rpg::boss::Boss::delve_name(plan, p.id),
         _ => "the old place".into(),
     }
 }

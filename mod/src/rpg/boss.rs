@@ -17,6 +17,8 @@ pub struct Boss {
     pub max_health: f64,
     pub attack: f64,
     pub armor: f64,
+    /// The lord of a Great Delve: much stronger, scales with the party, rallies wardens.
+    pub great: bool,
 }
 
 impl Boss {
@@ -31,18 +33,26 @@ impl Boss {
             .map(|k| k.language().person_name(&mut rng))
             .unwrap_or_else(|| "Vorgath".into());
         let title = rng.pick(theme.boss_titles()).copied().unwrap_or("the Dread");
-        let level = crate::rpg::loot::level_at(dist(poi.pos, [0, 0])) + 5;
+        let great = Self::is_great(plan, poi.id);
+        let level = crate::rpg::loot::level_at(dist(poi.pos, [0, 0])) + if great { 10 } else { 5 };
         let l = level as f64;
+        let (hp, hit) = if great { (2.5, 1.3) } else { (1.0, 1.0) };
         Boss {
             poi: poi.id,
             theme,
-            name: format!("{first} {title}"),
+            name: if great { format!("{first}, Overlord of the Deep") } else { format!("{first} {title}") },
             level,
             kind: theme.boss(),
-            max_health: 120.0 + l * 6.0,
-            attack: 6.0 + l * 0.25,
-            armor: 4.0 + l * 0.15,
+            max_health: (120.0 + l * 6.0) * hp,
+            attack: (6.0 + l * 0.25) * hit,
+            armor: 4.0 + l * 0.15 + if great { 4.0 } else { 0.0 },
+            great,
         }
+    }
+
+    /// Health for a fight with `party` players: a Great Delve's lord grows with the party.
+    pub fn health_for(&self, party: usize) -> f64 {
+        if self.great { self.max_health * (1.0 + 0.6 * party.saturating_sub(1) as f64) } else { self.max_health }
     }
 
     /// The delve's seed (as placement uses it).
@@ -50,9 +60,19 @@ impl Boss {
         combine(plan.seed, crate::rpg::util::hash::hash_str(&format!("poi/{poi}")))
     }
 
+    /// Whether delve `poi` is a Great Delve.
+    pub fn is_great(plan: &WorldPlan, poi: u16) -> bool {
+        plan.great_delves && dungeon::great(Self::seed(plan, poi))
+    }
+
+    /// The delve's name ("the Great Hollow Crypt").
+    pub fn delve_name(plan: &WorldPlan, poi: u16) -> String {
+        dungeon::name(Self::seed(plan, poi), Self::is_great(plan, poi))
+    }
+
     /// Where the boss waits (absolute block position), from the delve's entrance.
     pub fn lair(plan: &WorldPlan, poi: &Poi) -> [i32; 3] {
-        let s = dungeon::boss_spot(Self::seed(plan, poi.id));
+        let s = dungeon::boss_spot(Self::seed(plan, poi.id), Self::is_great(plan, poi.id));
         [poi.pos[0] + s[0], s[1], poi.pos[1] + s[2]]
     }
 }
@@ -70,6 +90,8 @@ pub enum Move {
     Pounce,
     /// Grow stronger and faster (once, under half health).
     Enrage,
+    /// Call wardens to its side (a Great Delve's lord, at two thirds and one third health).
+    Rally,
 }
 
 impl Move {
@@ -81,6 +103,7 @@ impl Move {
             Move::Curse => format!("{boss} lays a curse!"),
             Move::Pounce => format!("{boss} leaps!"),
             Move::Enrage => format!("{boss} flies into a rage!"),
+            Move::Rally => format!("{boss} calls its wardens!"),
         }
     }
 }
@@ -96,6 +119,12 @@ pub fn choose(theme: Theme, health: f64, enraged: bool, rng: &mut Rng) -> Move {
         Theme::Hideout => &[(Move::Summon, 2.5), (Move::Pounce, 2.0), (Move::Shockwave, 1.5)],
     };
     rng.weighted(table, |(_, w)| *w).map_or(Move::Shockwave, |(m, _)| *m)
+}
+
+/// Whether a Great Delve's lord rallies now: once under two thirds health, again under one
+/// third. `rallied` is how many times it has.
+pub fn rallies(great: bool, health: f64, rallied: u8) -> bool {
+    great && ((rallied == 0 && health < 2.0 / 3.0) || (rallied == 1 && health < 1.0 / 3.0))
 }
 
 /// Ticks between moves; faster when hurt.
@@ -114,6 +143,37 @@ mod tests {
     use crate::rpg::world::plan::PoiKind;
     use crate::rpg::world::planner::{PlanConfig, plan};
     use crate::rpg::world::terrain::FakeTerrain;
+
+    #[test]
+    fn only_newer_worlds_have_great_delves() {
+        use crate::rpg::util::codec::Codec;
+        use crate::rpg::world::planner::{PlanConfig, plan};
+        use crate::rpg::world::terrain::FakeTerrain;
+        let mut p = plan(9, &mut FakeTerrain { seed: 9 }, &PlanConfig::default());
+        assert!(p.great_delves);
+        let delves: Vec<u16> = p.pois.iter().filter(|x| x.kind == PoiKind::Dungeon).map(|x| x.id).collect();
+        assert!(delves.iter().any(|d| Boss::is_great(&p, *d)) || delves.len() < 3);
+        // A plan saved before Great Delves (no flag after the land map) loads without them.
+        let mut bytes = p.to_bytes();
+        bytes.pop();
+        let old = WorldPlan::from_bytes(&bytes).unwrap();
+        assert!(!old.great_delves);
+        assert!(delves.iter().all(|d| !Boss::is_great(&old, *d) && !Boss::delve_name(&old, *d).contains("Great")));
+        p.great_delves = false;
+        assert_eq!(WorldPlan::from_bytes(&p.to_bytes()).unwrap().great_delves, false);
+    }
+
+    #[test]
+    fn great_lords_rally_twice_and_grow_with_the_party() {
+        assert!(!rallies(false, 0.1, 0));
+        assert!(!rallies(true, 0.8, 0) && rallies(true, 0.6, 0));
+        assert!(!rallies(true, 0.5, 1) && rallies(true, 0.3, 1) && !rallies(true, 0.1, 2));
+        let b = Boss { poi: 0, theme: Theme::Crypt, name: "X".into(), level: 10, kind: "minecraft:zombie", max_health: 300.0, attack: 9.0, armor: 4.0, great: true };
+        assert_eq!(b.health_for(1), 300.0);
+        assert!((b.health_for(3) - 660.0).abs() < 1e-9);
+        let small = Boss { great: false, ..b };
+        assert_eq!(small.health_for(4), 300.0);
+    }
 
     #[test]
     fn every_delve_has_a_boss() {

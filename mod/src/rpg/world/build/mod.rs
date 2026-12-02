@@ -26,6 +26,8 @@ pub struct SignText {
 pub struct LootChest {
     pub pos: [i32; 3],
     pub loot_table: &'static str,
+    /// The block entity it is (`minecraft:chest`, `minecraft:dispenser`...).
+    pub block_entity: &'static str,
 }
 
 /// A mob placed with the structure (persistent, so it stays).
@@ -33,6 +35,8 @@ pub struct LootChest {
 pub struct Spawn {
     pub pos: [f64; 3],
     pub kind: &'static str,
+    /// A warden: a named, tougher guard.
+    pub elite: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -105,12 +109,25 @@ impl Build {
 
     pub fn chest(&mut self, pos: [i32; 3], block: BlockStr, loot_table: &'static str) {
         self.set(pos, block);
-        self.chests.push(LootChest { pos, loot_table });
+        self.chests.push(LootChest { pos, loot_table, block_entity: "minecraft:chest" });
+    }
+
+    /// A pressure plate over a dispenser that shoots up through it (filled from `loot_table`).
+    pub fn trap(&mut self, pos: [i32; 3], loot_table: &'static str) {
+        let below = [pos[0], pos[1] - 1, pos[2]];
+        self.set(below, "minecraft:dispenser[facing=up]");
+        self.chests.push(LootChest { pos: below, loot_table, block_entity: "minecraft:dispenser" });
+        self.set(pos, "minecraft:stone_pressure_plate");
+    }
+
+    /// A warden: a named, tougher guard standing on `pos`.
+    pub fn elite(&mut self, pos: [i32; 3], kind: &'static str) {
+        self.spawns.push(Spawn { pos: [pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5], kind, elite: true });
     }
 
     /// A mob standing on the block at `pos` (its feet at `pos.y`).
     pub fn spawn(&mut self, pos: [i32; 3], kind: &'static str) {
-        self.spawns.push(Spawn { pos: [pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5], kind });
+        self.spawns.push(Spawn { pos: [pos[0] as f64 + 0.5, pos[1] as f64, pos[2] as f64 + 0.5], kind, elite: false });
     }
 
     /// The inclusive bounds of everything placed.

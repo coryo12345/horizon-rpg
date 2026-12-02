@@ -674,7 +674,7 @@ fn rumour(npc: &Npc, scene: &Scene<'_>, rng: &mut Rng) -> String {
         PoiKind::Shrine => format!("Pilgrims walk {d} blocks {dir} to an old shrine. They say it brings luck."),
         PoiKind::Dungeon => {
             let boss = crate::rpg::boss::Boss::of(scene.plan, p);
-            let delve = crate::rpg::world::build::dungeon::name(crate::rpg::boss::Boss::seed(scene.plan, p.id));
+            let delve = crate::rpg::boss::Boss::delve_name(scene.plan, p.id);
             format!("There's a way down into {delve}, {d} blocks {dir} of here. They say {} waits at the bottom.", boss.name)
         }
         PoiKind::Inn => format!("The {} inn lies {d} blocks {dir}{on_road}. Best stew in {}.", placement::poi_inn_name(scene.plan, p.id), kingdom_name(scene)),
@@ -701,7 +701,7 @@ fn ballad(scene: &Scene<'_>, rng: &mut Rng) -> String {
     let verse = match p.kind {
         PoiKind::Dungeon => {
             let boss = crate::rpg::boss::Boss::of(scene.plan, p);
-            let delve = crate::rpg::world::build::dungeon::name(crate::rpg::boss::Boss::seed(scene.plan, p.id));
+            let delve = crate::rpg::boss::Boss::delve_name(scene.plan, p.id);
             format!("Down in {delve}, where the cold torches burn,\n{} waits for the brave who never return.\nGo {dir}, bold stranger, if gold is your song,\nbut the stair down is short, and the way up is long.", boss.name)
         }
         PoiKind::BanditCamp => format!("Off to the {dir} where the tall grasses sway,\nthe bandits are camping and robbing all day.\nSo hide all your silver and sharpen your sword,\nfor the road is a thief, and the thief is a lord!"),
