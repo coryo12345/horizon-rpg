@@ -31,10 +31,16 @@ pub enum Choice {
     Accept(u8),
     /// Hand in the quest at index `i` of the player's log.
     TurnIn(u8),
+    /// Ask about the stables (stablemasters and innkeepers).
+    Stables,
+    /// Buy a mount of breed `i` (of [`Breed::ALL`]).
+    BuyMount(u8),
+    /// Train the mount whose whistle is in hand.
+    TrainMount,
 }
 
 impl Choice {
-    const PLAIN: [Choice; 6] = [Choice::Talk, Choice::Directions, Choice::Work, Choice::Trade, Choice::Farewell, Choice::Back];
+    const PLAIN: [Choice; 8] = [Choice::Talk, Choice::Directions, Choice::Work, Choice::Trade, Choice::Farewell, Choice::Back, Choice::Stables, Choice::TrainMount];
 
     /// The usual words for a choice (quest choices are labelled by the page).
     pub const fn label(self) -> &'static str {
@@ -48,6 +54,9 @@ impl Choice {
             Choice::Offer(_) => "Tell me more.",
             Choice::Accept(_) => "I'll do it.",
             Choice::TurnIn(_) => "About that task...",
+            Choice::Stables => "About the stables...",
+            Choice::BuyMount(_) => "I'll buy one.",
+            Choice::TrainMount => "Train my mount (hold its whistle).",
         }
     }
 
@@ -57,6 +66,7 @@ impl Choice {
             Choice::Offer(i) => 0x100 | i as u16,
             Choice::Accept(i) => 0x200 | i as u16,
             Choice::TurnIn(i) => 0x300 | i as u16,
+            Choice::BuyMount(i) => 0x400 | i as u16,
             c => Self::PLAIN.iter().position(|p| *p == c).unwrap_or(0) as u16,
         }
     }
@@ -68,6 +78,7 @@ impl Choice {
             1 => Some(Choice::Offer(arg)),
             2 => Some(Choice::Accept(arg)),
             3 => Some(Choice::TurnIn(arg)),
+            4 => Some(Choice::BuyMount(arg)),
             _ => None,
         }
     }
@@ -134,6 +145,10 @@ pub enum Effect {
     Complete(usize),
     /// Open this NPC's shop instead of a page.
     OpenShop,
+    /// Sell the player a mount of this breed (its price is checked and taken by the adapter).
+    BuyMount(crate::rpg::mounts::Breed),
+    /// Train the mount whose whistle the player holds, if they can pay.
+    TrainMount,
 }
 
 /// What an answer leads to: the next page (None ends the talk) and anything to apply.
@@ -226,6 +241,7 @@ fn profession_line(p: Profession) -> &'static [&'static str] {
         Profession::Lord => &["{kingdom} prospers under my watch.", "Speak, and be brief.", "The realm has need of capable hands."],
         Profession::Child => &["", "", ""],
         Profession::Bard => &["Care for a song? Come to the tavern tonight.", "Every road has a tale. Got one for me?", "I've a ballad for every inn in {kingdom}."],
+        Profession::Stablemaster => &["Mind where you step.", "A good horse is worth ten swords on the road.", "Need a mount? I've the best in {settlement}."],
     }
 }
 
@@ -266,6 +282,9 @@ fn view(npc: &Npc, scene: &Scene<'_>, text: String) -> DialogueView {
     choices.extend([Answer::plain(Choice::Talk), Answer::plain(Choice::Directions), Answer::plain(Choice::Work)]);
     if npc.profession.trades() {
         choices.push(Answer::plain(Choice::Trade));
+    }
+    if npc.profession.keeps_stables() && !npc.id.is_traveller() {
+        choices.push(Answer::plain(Choice::Stables));
     }
     choices.push(Answer::plain(Choice::Farewell));
     choices.truncate(MAX_ANSWERS);
@@ -328,8 +347,64 @@ pub fn answer(npc: &Npc, scene: &Scene<'_>, choice: Choice) -> Reply {
         Choice::TurnIn(i) => return turn_in(npc, scene, i as usize, &mut rng),
         Choice::Trade if npc.profession.trades() => return Reply { view: None, effect: Some(Effect::OpenShop) },
         Choice::Trade => "I've nothing to sell, friend.".into(),
+        Choice::Stables | Choice::BuyMount(_) | Choice::TrainMount if !npc.profession.keeps_stables() => "I don't keep horses, friend.".into(),
+        Choice::Stables => return plain(Some(stables(npc, scene, None))),
+        Choice::BuyMount(i) => return buy_mount(npc, scene, i as usize),
+        Choice::TrainMount => {
+            let text = "Let's have a look at your mount, then.".to_string();
+            return Reply { view: Some(stables(npc, scene, Some(text))), effect: Some(Effect::TrainMount) };
+        }
     };
     plain(Some(view(npc, scene, text)))
+}
+
+/// The breeds a stable sells: innkeepers keep donkeys and horses; stablemasters camels too.
+pub fn stable_breeds(npc: &Npc) -> Vec<crate::rpg::mounts::Breed> {
+    use crate::rpg::mounts::Breed;
+    Breed::ALL
+        .into_iter()
+        .filter(|b| b.price().is_some() && (npc.profession == Profession::Stablemaster || *b != Breed::Camel))
+        .collect()
+}
+
+/// What the player's coins are worth, in copper.
+fn purse(scene: &Scene<'_>) -> u32 {
+    (scene.have)("rpg:copper_coin") + (scene.have)("rpg:silver_coin") * 10 + (scene.have)("rpg:gold_coin") * 100
+}
+
+/// The stables: mounts for sale, and training.
+fn stables(npc: &Npc, scene: &Scene<'_>, text: Option<String>) -> DialogueView {
+    let mut choices = Vec::new();
+    for b in stable_breeds(npc) {
+        let i = crate::rpg::mounts::Breed::ALL.iter().position(|x| *x == b).unwrap_or(0) as u8;
+        let price = crate::rpg::economy::price_short(b.price().unwrap_or(0));
+        choices.push(Answer { choice: Choice::BuyMount(i), label: format!("Buy a {} ({price})", b.titles()[0]) });
+    }
+    choices.push(Answer::plain(Choice::TrainMount));
+    choices.push(Answer::plain(Choice::Back));
+    let text = text.unwrap_or_else(|| {
+        let mut t = if npc.profession == Profession::Innkeeper {
+            "There's a stable round the back. I can sell you a beast, or work the one you've got.".to_string()
+        } else {
+            "Finest animals in the kingdom. Each comes with a whistle: blow it and they come to you, wherever you are.".to_string()
+        };
+        t.push_str(" Training makes a mount faster, stronger and a better jumper.");
+        t
+    });
+    page(npc, scene, text, choices)
+}
+
+fn buy_mount(npc: &Npc, scene: &Scene<'_>, i: usize) -> Reply {
+    let Some(breed) = crate::rpg::mounts::Breed::ALL.get(i).copied().filter(|b| stable_breeds(npc).contains(b)) else {
+        return plain(Some(stables(npc, scene, None)));
+    };
+    let price = breed.price().unwrap_or(u32::MAX);
+    if purse(scene) < price {
+        let text = format!("A {} is {}. Come back when you've the coin.", breed.titles()[0], crate::rpg::economy::price_words(price));
+        return plain(Some(stables(npc, scene, Some(text))));
+    }
+    let text = format!("A fine choice. Here's the whistle: blow it and your {} will come.", breed.name().to_lowercase());
+    Reply { view: Some(stables(npc, scene, Some(text))), effect: Some(Effect::BuyMount(breed)) }
 }
 
 /// "Need a hand?": today's offers not yet taken, and quests to hand in.
@@ -554,7 +629,7 @@ mod tests {
 
     #[test]
     fn choice_tags_roundtrip() {
-        for c in [Choice::Talk, Choice::Back, Choice::Farewell, Choice::Offer(3), Choice::Accept(0), Choice::TurnIn(5)] {
+        for c in [Choice::Talk, Choice::Back, Choice::Farewell, Choice::Offer(3), Choice::Accept(0), Choice::TurnIn(5), Choice::Stables, Choice::BuyMount(2), Choice::TrainMount] {
             assert_eq!(Choice::from_tag(c.tag()), Some(c));
         }
         assert_eq!(Choice::from_tag(0x900), None);
@@ -586,6 +661,40 @@ mod tests {
                 assert!(answer(&n, &scene, Choice::Farewell).view.is_none());
             }
         }
+    }
+
+    #[test]
+    fn stables_sell_mounts_to_those_who_can_pay() {
+        let plan = plan(13, &mut FakeTerrain { seed: 13 }, &PlanConfig::default());
+        let index = PlanIndex::build(&plan);
+        let log = QuestLog::default();
+        let (s, layout, keeper) = plan
+            .settlements
+            .iter()
+            .find_map(|s| {
+                let layout = index.layout(s.id)?;
+                let n = residents(&plan, layout).into_iter().map(|id| npc(&plan, layout, id).unwrap()).find(|n| n.profession == Profession::Stablemaster)?;
+                Some((s, layout, n))
+            })
+            .expect("a stablemaster somewhere");
+        let broke = |_: &str| 0;
+        let rich = |id: &str| if id == "rpg:gold_coin" { 50 } else { 0 };
+        let scene = Scene { plan: &plan, layout, settlement: s, day_time: 3000, player: "Steve", entity: 1, index: &index, quests: &log, have: &broke };
+        assert!(open(&keeper, &scene).choices.iter().any(|a| a.choice == Choice::Stables));
+        let page = answer(&keeper, &scene, Choice::Stables).view.unwrap();
+        let buy = page.choices.iter().find_map(|a| match a.choice {
+            Choice::BuyMount(i) => Some(i),
+            _ => None,
+        });
+        let i = buy.expect("mounts for sale");
+        assert_eq!(page.choices.iter().filter(|a| matches!(a.choice, Choice::BuyMount(_))).count(), 3, "donkey, horse and camel");
+        assert_eq!(answer(&keeper, &scene, Choice::BuyMount(i)).effect, None, "no coin, no mount");
+        let scene = Scene { have: &rich, ..scene };
+        assert!(matches!(answer(&keeper, &scene, Choice::BuyMount(i)).effect, Some(Effect::BuyMount(_))));
+        assert_eq!(answer(&keeper, &scene, Choice::TrainMount).effect, Some(Effect::TrainMount));
+        // Nightmares aren't for sale, even if asked for by number.
+        let nightmare = crate::rpg::mounts::Breed::ALL.iter().position(|b| *b == crate::rpg::mounts::Breed::Nightmare).unwrap() as u8;
+        assert_eq!(answer(&keeper, &scene, Choice::BuyMount(nightmare)).effect, None);
     }
 
     #[test]

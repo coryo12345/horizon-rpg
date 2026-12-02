@@ -14,6 +14,7 @@ pub mod config;
 pub mod economy;
 pub mod loot;
 pub mod magic;
+pub mod mounts;
 pub mod net;
 pub mod npc;
 pub mod profile;

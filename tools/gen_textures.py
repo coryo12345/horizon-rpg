@@ -264,6 +264,44 @@ def face(variant):
     return img
 
 
+def whistle():
+    """A carved horn whistle on a leather cord: a curved horn from bottom-left to top-right,
+    pale at the mouthpiece, with a brass band and a cord loop."""
+    img = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    px = img.load()
+
+    def put(x, y, c):
+        if 0 <= x < 16 and 0 <= y < 16:
+            px[x, y] = (*c, 255)
+
+    outline = (0x3A, 0x26, 0x14)
+    horn = [(0xE8, 0xD8, 0xB0), (0xD8, 0xC0, 0x90), (0xC0, 0xA0, 0x70), (0xA0, 0x78, 0x48), (0x80, 0x58, 0x30)]
+    # The horn: a fat curve, widening toward the bell at the top right.
+    pts = [(3, 12), (4, 11), (5, 10), (6, 10), (7, 9), (8, 8), (9, 7), (10, 6), (11, 5), (12, 4)]
+    for i, (x, y) in enumerate(pts):
+        r = 1 if i < 5 else 2
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if abs(dx) + abs(dy) <= r:
+                    put(x + dx, y + dy, horn[min(4, (i * 5) // len(pts))])
+    # Outline: dark pixels around the filled shape.
+    filled = {(x, y) for y in range(16) for x in range(16) if px[x, y][3]}
+    for (x, y) in list(filled):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if (x + dx, y + dy) not in filled:
+                put(x + dx, y + dy, outline)
+    # The bell's dark mouth, a brass band and a highlight.
+    for x, y in ((13, 3), (12, 3), (13, 4)):
+        put(x, y, (0x40, 0x28, 0x14))
+    for x, y in ((7, 8), (8, 9), (6, 9)):
+        put(x, y, (0xE8, 0xB8, 0x40))
+    put(4, 10, (0xFF, 0xF4, 0xD8))
+    # A leather cord looping down from the band.
+    for x, y in ((6, 11), (6, 12), (7, 13), (8, 13), (9, 12), (9, 11)):
+        put(x, y, (0x7A, 0x4A, 0x24))
+    return img
+
+
 def main():
     out = ASSETS / "textures" / "item"
     out.mkdir(parents=True, exist_ok=True)
@@ -274,6 +312,8 @@ def main():
     for name, colours in COINS.items():
         coin(*colours).save(out / f"{name}.png")
         item_files(name)
+    whistle().save(out / "whistle.png")
+    item_files("whistle")
     rod(9, (0xA8, 0x6A, 0xE8), (0xF0, 0xD8, 0xFF), False).save(out / "wand.png")
     item_files("wand")
     rod(11, (0x4A, 0xA8, 0xF0), (0xE0, 0xF8, 0xFF), True).save(out / "staff.png")

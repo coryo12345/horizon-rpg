@@ -7,6 +7,9 @@ use mod_api::{EffectKey, ItemKey, ParticleKey, Registrar};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+/// The riding whistle item.
+pub const WHISTLE: &str = "rpg:whistle";
+
 /// Status effects the mod applies.
 pub struct Effects {
     pub haste: EffectKey,
@@ -20,6 +23,7 @@ pub struct Effects {
     pub regeneration: EffectKey,
     pub glowing: EffectKey,
     pub invisibility: EffectKey,
+    pub fire_resistance: EffectKey,
     pub luck: EffectKey,
     pub slow_falling: EffectKey,
     pub blindness: EffectKey,
@@ -87,6 +91,7 @@ pub fn register(r: &mut dyn Registrar) {
         regeneration: r.effect_key("minecraft:regeneration"),
         glowing: r.effect_key("minecraft:glowing"),
         invisibility: r.effect_key("minecraft:invisibility"),
+        fire_resistance: r.effect_key("minecraft:fire_resistance"),
         luck: r.effect_key("minecraft:luck"),
         slow_falling: r.effect_key("minecraft:slow_falling"),
         blindness: r.effect_key("minecraft:blindness"),
@@ -117,7 +122,7 @@ pub fn register(r: &mut dyn Registrar) {
     let tomes = School::ALL.iter().map(|s| r.item_key(&s.tome_item())).collect();
     let mut items = HashMap::new();
     let ids = crate::rpg::economy::ITEMS.iter().map(|i| i.id).chain(crate::rpg::economy::COINS.iter().map(|(id, _)| *id));
-    let extra = ["minecraft:paper", "minecraft:writable_book", "minecraft:compass", "minecraft:blaze_powder", "minecraft:enchanted_book", "minecraft:map", "minecraft:filled_map"];
+    let extra = [WHISTLE, "minecraft:paper", "minecraft:writable_book", "minecraft:compass", "minecraft:blaze_powder", "minecraft:enchanted_book", "minecraft:map", "minecraft:filled_map"];
     for id in ids.chain(extra) {
         items.insert(id.to_string(), r.item_key(id));
     }

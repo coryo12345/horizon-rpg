@@ -366,7 +366,7 @@ pub fn on_death(host: &mut dyn ServerHost, event: &LivingDeathEvent<'_>) {
     }
 }
 
-/// A boss's spoils: rare gear, coins and sometimes a tome.
+/// A boss's spoils: rare gear, coins, sometimes a tome, and now and then a mount.
 pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) {
     let Some((_, b)) = boss_of(event.entity) else { return };
     let Some(pos) = host.entity(event.entity).and_then(|e| e.position(host)) else { return };
@@ -391,6 +391,27 @@ pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'
     if let Some((spell, tier)) = tome
         && let Some(stack) = super::magic::make_tome(host, spell, tier)
     {
+        event.drops.push(mod_api::ItemDrop::new(stack, at, [0.0, 0.3, 0.0], 10));
+    }
+    // Crypt bosses ride nightmares; bandit chiefs keep a stolen warhorse.
+    let steed = with(|s| {
+        let r = s.rng.get_or_insert_with(|| Rng::new(7));
+        match b.theme {
+            crate::rpg::world::build::dungeon::Theme::Crypt if r.chance(0.4) => Some(None),
+            crate::rpg::world::build::dungeon::Theme::Hideout if r.chance(0.2) => {
+                let mut m = crate::rpg::mounts::Mount::new(crate::rpg::mounts::Breed::Horse, r);
+                m.tier = 3;
+                Some(Some(m))
+            }
+            _ => None,
+        }
+    });
+    let whistle = match steed {
+        Some(None) => super::mounts::nightmare_whistle(host),
+        Some(Some(m)) => super::mounts::make_whistle(host, &m),
+        None => None,
+    };
+    if let Some(stack) = whistle {
         event.drops.push(mod_api::ItemDrop::new(stack, at, [0.0, 0.3, 0.0], 10));
     }
     // Coins go straight to whoever struck the last blow (the death hook knows who).

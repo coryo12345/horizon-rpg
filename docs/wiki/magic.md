@@ -69,6 +69,7 @@ Bosses, scholars' and priests' quests, and shrine trials can also give tomes.
 | Wither Bolt | 25 / 35 | 4s | Curse your target to wither away. |
 | Shadow Step | 20 / 28 | 6s | Step through the shadows behind your target and strike, unseen. |
 | Soul Swap | 20 / 28 | 8s | Trade places with your target, leaving it dazed and blind. |
+| Spectral Steed | 35 / 49 | 60s | A ghostly nightmare rises beneath you and runs where you will, until the spell fades. |
 
 ## Holy
 

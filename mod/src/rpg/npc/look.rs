@@ -166,6 +166,7 @@ pub fn of(npc: &Npc) -> Look {
         Profession::Bard => (Outfit::Doublet, pick(&mut rng, &[0xC83A3A, 0x3A9A4A, 0xE0A020, 0x3A6AC8, 0xA03AA0])),
         Profession::Child => (Outfit::Tunic, pick(&mut rng, &[0xC85A3A, 0x3A7AC8, 0x5AA040, 0xD8B040, 0x9A5AC0, 0xE08AA0])),
         Profession::Townsfolk => (Outfit::Tunic, pick(&mut rng, &[0x8A5A3A, 0x3A5A8A, 0x6A8A4A, 0x9A7A5A, 0x7A3A3A, 0x5A5A6A, 0xA08060])),
+        Profession::Stablemaster => (Outfit::Apron, pick(&mut rng, &[0x6A4A2A, 0x5A3A1A, 0x7A5A3A])),
     };
     // Women of the town and village often wear dresses.
     if female && matches!(npc.profession, Profession::Townsfolk | Profession::Farmer | Profession::Stallkeeper | Profession::Child) && rng.chance(0.6) {
@@ -198,6 +199,7 @@ pub fn of(npc: &Npc) -> Look {
         Profession::Lord => Hat::Circlet,
         Profession::Scholar if rng.chance(0.5) => Hat::Mortar,
         Profession::Merchant if rng.chance(0.4) => Hat::Cap,
+        Profession::Stablemaster => Hat::Straw,
         Profession::Townsfolk | Profession::Stallkeeper if female && rng.chance(0.35) => Hat::Kerchief,
         Profession::Townsfolk | Profession::Stallkeeper if rng.chance(0.25) => Hat::Cap,
         _ => Hat::None,

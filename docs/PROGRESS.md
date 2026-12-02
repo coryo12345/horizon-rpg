@@ -350,6 +350,25 @@ balance, server guide), settlement walls and gates.
       (was `P`, social interactions). **Verified in game:** Meteor on page II cast with `Z`
       after `G`; the page survives a restart; tabs switch pages; `O` opens the screen.
 
+- [x] **Mounts.** Core `rpg/mounts.rs`: breeds (donkey, horse, camel, nightmare = skeleton
+      horse), five tiers of training (speed, jump, health within vanilla's horse ranges), titles
+      (Pony, Courser, Charger, Destrier, Legendary Steed...), prices and training costs, names.
+      A mount lives in its **Riding Whistle** (`rpg:whistle`, generated texture; custom data
+      holds breed, tier, name, coat, id). Using it (`game/mounts.rs`) summons the mount tamed,
+      saddled, with the tier's attributes, and seats the player; using it again sends it home,
+      as does a minute unridden, falling 48 blocks behind, or logging out. Only the owner takes
+      the reins; a mount that dies rests 2 minutes and drops nothing (summon tag); riding your
+      own trains Taming. Innkeepers (donkey, horse) and new **Stablemasters** (in half of town
+      and capital storehouses; camels too) offer "About the stables...": buy, or train the mount
+      whose whistle is held. Crypt bosses drop a nightmare's whistle (40%), bandit chiefs a
+      tier III horse (20%). New Shadow spell **Spectral Steed** (a temporary nightmare to ride).
+      `pulses::summon`/`dismiss` now shared by wolves and mounts (orphans cleared on load).
+      Ability Bar tiles shrank to fit 29 spells. Wiki page `mounts.md`. **Verified in game:**
+      bought Bolt the Pony from an innkeeper (coins and change right), called and rode it (speed
+      attribute 0.2, owner set), Taming XP from riding, whistle sends it home (no saddle
+      dropped), trained to Courser and Charger, unridden horse went home after a minute,
+      Spectral Steed III (25-health nightmare), its death message and no drops.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

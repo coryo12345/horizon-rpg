@@ -228,6 +228,22 @@ pub fn cast(host: &mut dyn ServerHost, player: PlayerRef, spell: Spell, tier: u8
         }
         Spell::ShadowStep => shadow_step(host, &ctx, spell, tier, power),
         Spell::SoulSwap => soul_swap(host, &ctx, spell, tier, power),
+        Spell::SpectralSteed => {
+            // A nightmare as strong as the spell's tier, for as long as it lasts.
+            let mut steed = crate::rpg::mounts::Mount::new(crate::rpg::mounts::Breed::Nightmare, &mut super::session::lock().rng);
+            steed.tier = tier.clamp(1, crate::rpg::mounts::MAX_TIER);
+            steed.name = "Spectral Steed".into();
+            if let Some(entity) = super::mounts::call(host, ctx.player, steed, false) {
+                if let Some(e) = host.entity(entity)
+                    && let Some(living) = host.living(e)
+                {
+                    living.add_effect(host, &mod_api::ActiveEffect::new(fx.invisibility, spell.duration_ticks(tier), 0, false, false, false));
+                    living.add_effect(host, &mod_api::ActiveEffect::new(fx.fire_resistance, spell.duration_ticks(tier), 0, false, false, false));
+                }
+                ctx.particles(host, px.soul, 30, 0.8);
+                super::pulses::schedule(host, ctx.level, spell.duration_ticks(tier) as u64, super::pulses::Pulse::Dismiss { entity });
+            }
+        }
         Spell::Meteor | Spell::GravityWell => {
             let range = spell.range(tier);
             let trail = if spell == Spell::Meteor { px.flame } else { px.portal };

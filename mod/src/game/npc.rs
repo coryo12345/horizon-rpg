@@ -226,6 +226,8 @@ pub fn on_dialogue(host: &mut dyn ServerHost, player: PlayerRef, entity: u32, ch
                 r = reply(host, player, entity, None).unwrap_or(Reply { view: None, effect: None });
             }
         }
+        Some(Effect::BuyMount(breed)) => super::mounts::buy(host, player, breed),
+        Some(Effect::TrainMount) => super::mounts::train(host, player),
         Some(Effect::OpenShop) => {
             release(entity, false);
             shops::open(host, player, entity);

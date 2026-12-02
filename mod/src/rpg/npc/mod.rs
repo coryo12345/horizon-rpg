@@ -79,10 +79,12 @@ pub enum Profession {
     Child,
     /// Plays in the tavern of an evening and busks in the plaza by day.
     Bard,
+    /// Keeps the town's stables (a storehouse): sells and trains mounts.
+    Stablemaster,
 }
 
 impl Profession {
-    pub const ALL: [Profession; 12] = [
+    pub const ALL: [Profession; 13] = [
         Profession::Townsfolk,
         Profession::Farmer,
         Profession::Blacksmith,
@@ -95,6 +97,7 @@ impl Profession {
         Profession::Lord,
         Profession::Child,
         Profession::Bard,
+        Profession::Stablemaster,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -111,6 +114,7 @@ impl Profession {
             Profession::Lord => "lord",
             Profession::Child => "child",
             Profession::Bard => "bard",
+            Profession::Stablemaster => "stablemaster",
         }
     }
 
@@ -127,6 +131,11 @@ impl Profession {
                 c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
             }
         }
+    }
+
+    /// Sells and trains mounts.
+    pub const fn keeps_stables(self) -> bool {
+        matches!(self, Profession::Stablemaster | Profession::Innkeeper)
     }
 
     /// Sells things (later: a shop screen).
@@ -230,6 +239,8 @@ pub fn residents_of(plot: &Plot, kind: SettlementKind) -> Vec<Profession> {
         Function::Barracks => vec![Profession::Guard, Profession::Guard],
         Function::Library => vec![Profession::Scholar],
         Function::Keep => vec![Profession::Lord, Profession::Guard],
+        // Towns keep stables in some of their storehouses.
+        Function::Storehouse if matches!(kind, SettlementKind::Town | SettlementKind::Capital) && rng.chance(0.5) => vec![Profession::Stablemaster],
         Function::Farm | Function::Storehouse => Vec::new(),
     }
 }

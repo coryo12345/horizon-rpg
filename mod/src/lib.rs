@@ -8,7 +8,7 @@ pub mod game;
 pub mod rpg;
 
 use mod_api::{
-    EffectApplicable, EntityInteractSpecificEvent, PlayLevelSoundAtPositionEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
+    EffectApplicable, EntityInteractSpecificEvent, EntityMountEvent, PlayLevelSoundAtPositionEvent, EntityJoinLevelEvent, LivingDeathEvent, MobEffectApplicableEvent,
     ClientHost, ClientTickPostEvent, GuiRenderPostEvent, HostSide, LevelTickPostEvent, LivingDropsEvent, RightClickItemEvent, RightClickBlockEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenMouseDraggedPostEvent, ScreenRenderPostEvent,
     BlockDropsEvent, BreakBlockEvent, EntityPlaceEvent, EntityTameEvent, Flow, FurnaceExtractEvent, ItemFishedEvent, Hooks, LevelHost, LevelRandomHost,
     LivingDamagePostEvent, LivingFallEvent, LivingIncomingDamageEvent, LoopContext, Registrar,
@@ -62,12 +62,14 @@ impl Hooks for Mod {
     }
 
     fn player_logged_out(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
+        game::mounts::on_logout(host, event.player);
         game::players::on_logout(host, event);
     }
 
     fn server_tick(&self, host: &mut dyn ServerHost, event: &mut ServerTickEvent<'_>) {
         if let ServerTickPhase::ServerTickEnd { .. } = event.phase {
             game::players::on_tick_end(host);
+            game::mounts::on_server_tick(host);
         }
     }
 
@@ -93,6 +95,7 @@ impl Hooks for Mod {
         game::delves::on_server_stopped();
         game::trials::on_server_stopped();
         game::pulses::on_server_stopped();
+        game::mounts::on_server_stopped();
     }
 
     fn play_level_sound_at_position(&self, _host: HostSide<'_>, event: &mut PlayLevelSoundAtPositionEvent<'_>) -> Flow {
@@ -102,7 +105,7 @@ impl Hooks for Mod {
 
     fn entity_join_level(&self, host: &mut dyn ServerHost, event: &mut EntityJoinLevelEvent<'_>) -> Flow {
         game::npc::on_join(event);
-        if event.kind == "minecraft:wolf" {
+        if matches!(event.kind, "minecraft:wolf" | "minecraft:horse" | "minecraft:donkey" | "minecraft:camel" | "minecraft:skeleton_horse") {
             game::pulses::on_join(host, event.entity);
         }
         Flow::Continue
@@ -112,7 +115,13 @@ impl Hooks for Mod {
         game::npc::on_death(event);
         game::quests::on_death(host, event);
         game::delves::on_death(host, event);
+        game::mounts::on_death(host, event.entity);
         Flow::Continue
+    }
+
+    fn entity_mount(&self, host: &mut dyn ServerHost, event: &mut EntityMountEvent<'_>) -> Flow {
+        game::mounts::on_mount(host, event);
+        if event.cancelled { Flow::Cancel } else { Flow::Continue }
     }
 
     fn mob_effect_applicable(&self, host: &mut dyn ServerHost, event: &mut MobEffectApplicableEvent) -> Option<EffectApplicable> {
@@ -176,10 +185,14 @@ impl Hooks for Mod {
     }
 
     fn right_click_item(&self, host: HostSide<'_>, event: &mut RightClickItemEvent<'_>) -> Flow {
+        if game::mounts::is_whistle(event) {
+            return game::mounts::on_right_click_item(host, event);
+        }
         game::magic::on_right_click_item(host, event)
     }
 
     fn living_drops(&self, host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
+        game::mounts::on_living_drops(host, event);
         game::gear::on_living_drops(host, event);
         game::delves::on_living_drops(host, event);
         game::magic::on_living_drops(host, event)

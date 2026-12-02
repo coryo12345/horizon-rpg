@@ -85,7 +85,7 @@ pub fn render(host: &dyn ClientHost, draw: &mut dyn DrawContext, mouse: [f32; 2]
             draw.fill(r.arr(), bg);
             draw::border(draw, r, if on_bar { 0xFFB89B5E } else { 0xFF3A3328 });
             if let Some(icon) = registry::action_icon(*a) {
-                draw.item(icon, [r.x + 3.0, r.y + 3.0], 16.0);
+                draw.item(icon, [r.x + 1.0, r.y + 1.0], 16.0);
             }
             if !ok {
                 draw.fill(r.inset(1.0).arr(), 0xA0101010);

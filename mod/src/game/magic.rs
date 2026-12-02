@@ -82,7 +82,7 @@ pub fn on_right_click_item(host: HostSide<'_>, event: &mut RightClickItemEvent<'
         Learned::New { tier } => text::line([
             text::bold("Learned ", GOLD),
             text::bold(format!("{} {}", spell.name(), tier_numeral(tier)), color),
-            text::colored("! Press P to open your spellbook.", GREY),
+            text::colored("! Press U to open your spellbook.", GREY),
         ]),
         Learned::Upgraded { from, to } => text::line([
             text::bold(format!("{} ", spell.name()), color),

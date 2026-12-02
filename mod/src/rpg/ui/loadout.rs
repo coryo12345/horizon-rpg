@@ -7,8 +7,8 @@ const PAD: f32 = 8.0;
 pub const HEADER_H: f32 = 22.0;
 pub const SLOT: f32 = 26.0;
 const SLOT_GAP: f32 = 8.0;
-pub const TILE: f32 = 20.0;
-const TILE_GAP: f32 = 3.0;
+pub const TILE: f32 = 18.0;
+const TILE_GAP: f32 = 2.0;
 const DETAIL_H: f32 = 40.0;
 
 #[derive(Clone, Debug, PartialEq)]

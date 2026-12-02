@@ -109,13 +109,14 @@ pub enum Spell {
     GravityWell,
     SoulSwap,
     Consecrate,
+    SpectralSteed,
 }
 
 /// The highest tier a spell reaches.
 pub const MAX_TIER: u8 = 5;
 
 impl Spell {
-    pub const ALL: [Spell; 28] = [
+    pub const ALL: [Spell; 29] = [
         Spell::Firebolt,
         Spell::Fireball,
         Spell::FlameWave,
@@ -144,6 +145,7 @@ impl Spell {
         Spell::GravityWell,
         Spell::SoulSwap,
         Spell::Consecrate,
+        Spell::SpectralSteed,
     ];
 
     /// The permanent key, as saved in spellbooks and tomes.
@@ -176,6 +178,7 @@ impl Spell {
             Spell::CallOfTheWild => "call_of_the_wild",
             Spell::GravityWell => "gravity_well",
             Spell::SoulSwap => "soul_swap",
+            Spell::SpectralSteed => "spectral_steed",
             Spell::Consecrate => "consecrate",
         }
     }
@@ -218,6 +221,7 @@ impl Spell {
             Spell::CallOfTheWild => "Call of the Wild",
             Spell::GravityWell => "Gravity Well",
             Spell::SoulSwap => "Soul Swap",
+            Spell::SpectralSteed => "Spectral Steed",
             Spell::Consecrate => "Consecrate",
         }
     }
@@ -229,7 +233,7 @@ impl Spell {
             Spell::Gust | Spell::ChainLightning | Spell::Tempest | Spell::BallLightning => School::Storm,
             Spell::Heal | Spell::Entangle | Spell::Rejuvenate | Spell::CallOfTheWild => School::Nature,
             Spell::Blink | Spell::ManaShield | Spell::ArcaneBarrage | Spell::GravityWell => School::Arcane,
-            Spell::LifeDrain | Spell::WitherBolt | Spell::ShadowStep | Spell::SoulSwap => School::Shadow,
+            Spell::LifeDrain | Spell::WitherBolt | Spell::ShadowStep | Spell::SoulSwap | Spell::SpectralSteed => School::Shadow,
             Spell::Smite | Spell::Sanctuary | Spell::Radiance | Spell::Consecrate => School::Holy,
         }
     }
@@ -263,6 +267,7 @@ impl Spell {
             Spell::CallOfTheWild => "Wolves answer your call and fight at your side for a while.",
             Spell::GravityWell => "A rift where you aim drags foes into it, then bursts.",
             Spell::SoulSwap => "Trade places with your target, leaving it dazed and blind.",
+            Spell::SpectralSteed => "A ghostly nightmare rises beneath you and runs where you will, until the spell fades.",
             Spell::Consecrate => "Hallow the ground at your feet: foes on it burn, allies on it mend.",
         }
     }
@@ -297,6 +302,7 @@ impl Spell {
             Spell::CallOfTheWild => "minecraft:bone",
             Spell::GravityWell => "minecraft:ender_eye",
             Spell::SoulSwap => "minecraft:soul_lantern",
+            Spell::SpectralSteed => "minecraft:phantom_membrane",
             Spell::Consecrate => "minecraft:bell",
         }
     }
@@ -307,6 +313,7 @@ impl Spell {
             Spell::Firebolt | Spell::IceShard => 12.0,
             Spell::Gust | Spell::Blink | Spell::Entangle => 15.0,
             Spell::SoulSwap => 20.0,
+            Spell::SpectralSteed => 35.0,
             Spell::GlacialSpike => 25.0,
             Spell::BallLightning | Spell::GravityWell => 40.0,
             Spell::Meteor | Spell::Consecrate => 45.0,
@@ -333,7 +340,7 @@ impl Spell {
             Spell::Meteor | Spell::BallLightning => 12.0,
             Spell::GravityWell => 15.0,
             Spell::Consecrate => 20.0,
-            Spell::CallOfTheWild => 60.0,
+            Spell::CallOfTheWild | Spell::SpectralSteed => 60.0,
             Spell::Rejuvenate => 15.0,
             Spell::ManaShield => 20.0,
             Spell::Sanctuary => 30.0,
@@ -372,6 +379,7 @@ impl Spell {
             Spell::GravityWell => 1.5,
             Spell::SoulSwap => 4.0,
             Spell::Consecrate => 2.0,
+            Spell::SpectralSteed => 0.0,
         }
     }
 
@@ -407,6 +415,7 @@ impl Spell {
             Spell::SoulSwap => 40 + 10 * t,
             Spell::GlacialSpike => 40 + 10 * t,
             Spell::CallOfTheWild => 400 + 100 * t,
+            Spell::SpectralSteed => 600 + 300 * t,
             Spell::IceShard | Spell::FrostNova => 60 + 20 * t,
             Spell::Firebolt | Spell::FlameWave => 60 + 20 * t,
             _ => 0,
@@ -508,7 +517,7 @@ mod tests {
         assert_eq!(Spell::BallLightning.pulses(1), 25);
         assert!(Spell::Meteor.area_radius(5) > Spell::Meteor.area_radius(1));
         for school in School::ALL {
-            assert_eq!(Spell::ALL.iter().filter(|s| s.school() == school).count(), 4, "{school:?}");
+            assert!(Spell::ALL.iter().filter(|s| s.school() == school).count() >= 4, "{school:?}");
         }
     }
 }

@@ -10,6 +10,7 @@
 | Wand | A spell focus: held, it adds 8% spell power (rolled wands add more). |
 | Staff | A heavier focus: +15% spell power and a decent club. |
 | Tome of (school) | Teaches a spell when read. Seven covers, one per school. |
+| Riding Whistle | Calls your own mount, wherever you are. See [Mounts](mounts.md). |
 
 ## Recipes
 

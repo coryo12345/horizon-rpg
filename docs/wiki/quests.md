@@ -101,3 +101,10 @@ Coins priced from the work (more in towns and capitals, less from greedy givers,
 - Deliver a letter to someone in another settlement (23%)
 - Slay a delve's boss (9%)
 
+### Stablemaster
+
+- Bring items: wheat, hay block, apples, carrots, golden carrot, leather (46%)
+- Hunt wolves (15%)
+- Deliver a letter to someone in another settlement (23%)
+- Practise Taming (15%)
+

@@ -42,6 +42,7 @@ fn main() {
         Page { file: "world", title: "The Realm", body: world() },
         Page { file: "adventure", title: "Delves, Bosses and Trials", body: adventure() },
         Page { file: "npcs", title: "People", body: npcs() },
+        Page { file: "mounts", title: "Mounts", body: mounts() },
         Page { file: "commands", title: "Commands and Settings", body: commands() },
     ];
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/wiki");
@@ -81,6 +82,7 @@ fn index() -> String {
         ("world", "The Realm", "kingdoms, settlements, roads, places, the map"),
         ("adventure", "Delves, Bosses and Trials", "dungeons, bosses and shrine trials"),
         ("npcs", "People", "residents, travellers, professions and traits"),
+        ("mounts", "Mounts", "riding whistles, breeds, training and where to get a steed"),
         ("commands", "Commands and Settings", "chat commands and the server settings file"),
     ] {
         let _ = writeln!(s, "- [{title}]({file}.md): {what}");
@@ -236,7 +238,7 @@ fn label(a: AffixKind) -> &'static str {
 }
 
 fn items() -> String {
-    let s = String::from("## The mod's items\n\n| Item | What it is |\n|---|---|\n| Copper, Silver and Gold Coin | Money: 10 copper = 1 silver, 10 silver = 1 gold. See [Coins and Trading](economy.md). |\n| Wand | A spell focus: held, it adds 8% spell power (rolled wands add more). |\n| Staff | A heavier focus: +15% spell power and a decent club. |\n| Tome of (school) | Teaches a spell when read. Seven covers, one per school. |\n\n## Recipes\n\n**Wand** (crafting table):\n\n```\n. . A\n. S .\nS . .\n```\n\nA = amethyst shard, S = stick.\n\n**Staff** (crafting table):\n\n```\n. G A\n. S G\nS . .\n```\n\nA = amethyst shard, G = gold ingot, S = stick.\n\nCrafted wands and staves are plain (no affixes); rolled ones drop as loot.\n");
+    let s = String::from("## The mod's items\n\n| Item | What it is |\n|---|---|\n| Copper, Silver and Gold Coin | Money: 10 copper = 1 silver, 10 silver = 1 gold. See [Coins and Trading](economy.md). |\n| Wand | A spell focus: held, it adds 8% spell power (rolled wands add more). |\n| Staff | A heavier focus: +15% spell power and a decent club. |\n| Tome of (school) | Teaches a spell when read. Seven covers, one per school. |\n| Riding Whistle | Calls your own mount, wherever you are. See [Mounts](mounts.md). |\n\n## Recipes\n\n**Wand** (crafting table):\n\n```\n. . A\n. S .\nS . .\n```\n\nA = amethyst shard, S = stick.\n\n**Staff** (crafting table):\n\n```\n. G A\n. S G\nS . .\n```\n\nA = amethyst shard, G = gold ingot, S = stick.\n\nCrafted wands and staves are plain (no affixes); rolled ones drop as loot.\n");
     s
 }
 
@@ -353,6 +355,34 @@ fn npcs() -> String {
     let _ = writeln!(s, "\nTraits ({}) colour how people talk and what they pay: greedy givers pay less, kind ones more.\n", traits.join(", "));
     s.push_str("Children chatter rather than give news, and have no errands. Ask a bard for news and you get a verse about a real place nearby. Of an evening a bard plays songs of their own (lute, flute or chimes over a bass line) in their tavern, which anyone nearby hears.\n\n");
     s.push_str("## Travellers\n\nMerchants (who trade), road wardens and pilgrims walk the roads near players, two at most nearby. They come from one end of their road and leave at the other.\n");
+    s
+}
+
+fn mounts() -> String {
+    use rpg_core_tests::rpg::mounts::{Breed, MAX_TIER, Mount, REST_TICKS, WAIT_TICKS, XP_PER_BLOCK};
+    let mut s = String::from("## Riding whistles\n\nA mount lives in its **riding whistle**. Use the whistle and your mount appears beside you, saddled, with you on its back, wherever you are. Use it again (or let it be: a mount left unridden for a while, or more than 48 blocks behind you, trots home) and it's gone until you call it again. It goes home when you log out, too. Only you can take its reins; a camel's second seat is for a friend.\n\n");
+    let _ = writeln!(s, "A mount that dies limps home and can't be called for {} minutes. Mounts drop nothing. Riding your own mount trains **Taming**: {XP_PER_BLOCK} XP a block. An unridden mount waits {} seconds for you.\n", REST_TICKS / 1200, WAIT_TICKS / 20);
+    s.push_str("## Where to get one\n\n- **Innkeepers** keep a stable round the back: donkeys and horses. Ask them \"About the stables...\".\n- **Stablemasters** (in some of a town's or capital's storehouses) sell camels too.\n- **Crypt bosses** sometimes ride a **nightmare** (a skeleton horse), and drop its whistle at tier II. Bandit chiefs now and then keep a stolen warhorse (a horse at tier III).\n- The Shadow spell **Spectral Steed** raises a ghostly nightmare to ride for a while.\n\n## Breeds\n\n| Breed | Price | Tiers | At tier I | At tier V | Notes |\n|---|---|---|---|---|---|\n");
+    for b in Breed::ALL {
+        let mut rng = rpg_core_tests::rpg::util::rng::Rng::new(1);
+        let mut m = Mount::new(b, &mut rng);
+        let first = m.describe();
+        m.tier = MAX_TIER;
+        let last = m.describe();
+        let price = b.price().map_or("not sold".into(), economy::price_words);
+        let _ = writeln!(s, "| {} | {price} | {} | {first} | {last} | {} |", b.name(), b.titles().join(", "), b.perk());
+    }
+    s.push_str("\n## Training\n\nHold your mount's whistle and ask a stable keeper to **train** it: each tier makes it faster, a better jumper and tougher. The whistle is rewritten with its new tier. What training costs, from each tier to the next:\n\n| Breed | I to II | II to III | III to IV | IV to V |\n|---|---|---|---|---|\n");
+    for b in Breed::ALL {
+        let mut rng = rpg_core_tests::rpg::util::rng::Rng::new(1);
+        let mut m = Mount::new(b, &mut rng);
+        let mut costs = Vec::new();
+        while let Some(c) = m.training_cost() {
+            costs.push(economy::price_words(c));
+            m.tier += 1;
+        }
+        let _ = writeln!(s, "| {} | {} |", b.name(), costs.join(" | "));
+    }
     s
 }
 

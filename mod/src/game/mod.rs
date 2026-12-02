@@ -12,6 +12,7 @@ pub mod config;
 pub mod delves;
 pub mod gear;
 pub mod players;
+pub mod mounts;
 pub mod pulses;
 pub mod quests;
 pub mod shops;

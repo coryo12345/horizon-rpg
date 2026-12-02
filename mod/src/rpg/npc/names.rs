@@ -45,7 +45,8 @@ fn trade_names(f: Function) -> &'static [&'static str] {
         Function::Shop | Function::Stall => &["Chapman", "Mercer", "Marchant", "Draper", "Monger", "Spicer"],
         Function::Barracks | Function::Keep => &["Bowman", "Archer", "Sergeant", "Shields", "Spearing", "Armstrong"],
         Function::Library => &["Clark", "Scrivener", "Booker", "Inkpen", "Reader", "Writer"],
-        Function::Farm | Function::Storehouse => &["Farmer", "Fields", "Thresher", "Reeve", "Shepherd", "Granger"],
+        Function::Farm => &["Farmer", "Fields", "Thresher", "Reeve", "Shepherd", "Granger"],
+        Function::Storehouse => &["Stabler", "Marshall", "Horsley", "Ryder", "Coltman", "Palfrey"],
         Function::House => &["Miller", "Baker", "Cooper", "Fletcher", "Thatcher", "Weaver", "Tanner", "Carter", "Mason", "Wright", "Fisher", "Potter", "Turner", "Hunter", "Sawyer", "Dyer"],
     }
 }

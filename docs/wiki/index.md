@@ -17,4 +17,5 @@ Horizon RPG turns Minecraft (Horizon, 26.3) into a multiplayer role-playing game
 - [The Realm](world.md): kingdoms, settlements, roads, places, the map
 - [Delves, Bosses and Trials](adventure.md): dungeons, bosses and shrine trials
 - [People](npcs.md): residents, travellers, professions and traits
+- [Mounts](mounts.md): riding whistles, breeds, training and where to get a steed
 - [Commands and Settings](commands.md): chat commands and the server settings file

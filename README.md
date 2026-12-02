@@ -13,9 +13,12 @@ registry.
   Flurry, Volley, Lunge, Piercing Shot, Blast Mining, Whirlwind, Execute, Arrow Rain, Ground
   Pound, Rallying Cry, Harpoon and more). Every skill has a path: one ability at level 5, a
   second around 25, and the combat skills a third at 50.
-* **Magic**: 28 spells in 7 schools (four per school: Meteor, Glacial Spike, Ball Lightning,
-  Call of the Wild, Gravity Well, Soul Swap, Consecrate and the rest) with tiers I–V, mana, spell tomes dropped by monsters,
-  wands and staves that channel spell power.
+* **Magic**: 29 spells in 7 schools (Meteor, Glacial Spike, Ball Lightning, Call of the Wild,
+  Gravity Well, Soul Swap, Consecrate, Spectral Steed and the rest) with tiers I–V, mana, spell
+  tomes dropped by monsters, wands and staves that channel spell power.
+* **Mounts**: buy a donkey, horse or camel from an innkeeper or stablemaster and call it with its
+  riding whistle wherever you are; train it through five tiers (Pony to Legendary Steed). Crypt
+  bosses drop nightmares; the Spectral Steed spell raises a ghostly one.
 * **A generated realm**: every new world gets 3–5 kingdoms with their own languages, capitals,
   towns, villages and hamlets built from composed buildings, joined by roads with inns,
   waystones, watchtowers, shrines, ruins and bandit camps along the way.

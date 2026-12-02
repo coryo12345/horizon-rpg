@@ -74,6 +74,36 @@ pub fn on_server_stopped() {
     *SUMMONS.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
+/// Summons a creature that belongs to a player for a while (wolves, mounts): tagged, and
+/// remembered, so one left behind when the server stops is sent away when it loads again.
+pub fn summon(host: &mut dyn ServerHost, dimension: &str, kind: &str, pos: [f64; 3], nbt: Compound) -> Option<u32> {
+    SUMMONING.set(true);
+    let summoned = host.summon(dimension, kind, pos, nbt);
+    SUMMONING.set(false);
+    let id = summoned?;
+    SUMMONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(id);
+    if let Some(e) = host.entity(id) {
+        // The tag also by call, in case the summon's NBT didn't carry it.
+        e.add_tag(host, SUMMON_TAG);
+    }
+    Some(id)
+}
+
+/// Sends a summoned creature away now, with a puff of smoke.
+pub fn dismiss(host: &mut dyn ServerHost, entity: u32) {
+    if let Some(e) = host.entity(entity) {
+        if let (Some(p), Some(level), Some(px)) = (e.position(host), e.level(host), registry::particles()) {
+            let opts = mod_api::ParticleOptions::simple(px.poof);
+            level.send_particles(host, &opts, None, [p[0], p[1] + 0.8, p[2]], [0.4, 0.4, 0.4], 0.02, 16);
+        }
+        e.eject_passengers(host);
+        e.discard(host);
+    }
+    if let Some(s) = SUMMONS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        s.remove(&entity);
+    }
+}
+
 /// A creature joined a level: if it's a summon this run didn't make, send it away (on the
 /// next tick, not inside the join).
 pub fn on_join(host: &mut dyn ServerHost, entity: u32) {
@@ -118,18 +148,7 @@ fn caster(host: &dyn ServerHost, level: LevelRef, player: u128) -> Option<Ctx> {
 fn run(host: &mut dyn ServerHost, level: LevelRef, pulse: Pulse) {
     let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return };
     match pulse {
-        Pulse::Dismiss { entity } => {
-            if let Some(e) = host.entity(entity) {
-                if let Some(p) = e.position(host) {
-                    let opts = mod_api::ParticleOptions::simple(px.poof);
-                    level.send_particles(host, &opts, None, [p[0], p[1] + 0.5, p[2]], [0.3, 0.3, 0.3], 0.02, 12);
-                }
-                e.discard(host);
-            }
-            if let Some(s) = SUMMONS.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-                s.remove(&entity);
-            }
-        }
+        Pulse::Dismiss { entity } => dismiss(host, entity),
         Pulse::Spin { player, damage } => {
             let Some(ctx) = caster(host, level, player) else { return };
             for e in ctx.targets(host, 3.5, None) {
@@ -373,14 +392,8 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, pulse: Pulse) {
                     ("Health".into(), Tag::Float(40f32.to_bits())),
                 ]
                 .into();
-                SUMMONING.set(true);
-                let summoned = host.summon(&dimension, "minecraft:wolf", pos, nbt);
-                SUMMONING.set(false);
-                let Some(id) = summoned else { continue };
-                SUMMONS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashSet::new).insert(id);
+                let Some(id) = summon(host, &dimension, "minecraft:wolf", pos, nbt) else { continue };
                 if let Some(wolf) = host.entity(id) {
-                    // The tag also by call, in case the summon's NBT didn't carry it.
-                    wolf.add_tag(host, SUMMON_TAG);
                     if let Some(living) = host.living(wolf) {
                         living.add_effect(host, &ActiveEffect::new(fx.strength, life, (tier as i32 - 1) / 2, false, true, true));
                         living.add_effect(host, &ActiveEffect::new(fx.resistance, life, 0, false, true, true));
