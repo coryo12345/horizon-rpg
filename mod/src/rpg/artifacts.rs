@@ -8,6 +8,13 @@
 //!   brings down Sunfall.
 //! - **The Verdant Lantern**: its bearer's will made light: bridges, walls and a great fist.
 //! - **The Hourglass of Echoes**: turn it and step back three seconds, whole again.
+//! - **Wyrmhook**, a chained hook from a sea-serpent's jaw: fling yourself where it bites, or
+//!   drag a foe to you.
+//! - **The Midas Coin**: flip it for fortune or a hail of gold; touch a foe with it and it turns
+//!   to gold, worth a fortune if it dies so.
+//! - **The Wildheart Horn**: a stampede of spirit beasts, or a monster charmed to your side.
+//! - **The Veil of the Unseen**: vanish from every hunting eye, or dance through the shadows of
+//!   three foes.
 use crate::rpg::util::codec::{Codec, DecodeResult, Reader, Writer};
 use crate::rpg::world::build::dungeon::Theme;
 use std::collections::BTreeMap;
@@ -18,6 +25,10 @@ pub enum Artifact {
     Dawnstring,
     VerdantLantern,
     Hourglass,
+    Wyrmhook,
+    MidasCoin,
+    WildheartHorn,
+    Veil,
 }
 
 /// What an artifact does when used: on a right-click, or a sneaking right-click.
@@ -29,7 +40,16 @@ pub struct Power {
 }
 
 impl Artifact {
-    pub const ALL: [Artifact; 4] = [Artifact::Thunderfall, Artifact::Dawnstring, Artifact::VerdantLantern, Artifact::Hourglass];
+    pub const ALL: [Artifact; 8] = [
+        Artifact::Thunderfall,
+        Artifact::Dawnstring,
+        Artifact::VerdantLantern,
+        Artifact::Hourglass,
+        Artifact::Wyrmhook,
+        Artifact::MidasCoin,
+        Artifact::WildheartHorn,
+        Artifact::Veil,
+    ];
 
     pub const fn key(self) -> &'static str {
         match self {
@@ -37,6 +57,10 @@ impl Artifact {
             Artifact::Dawnstring => "dawnstring",
             Artifact::VerdantLantern => "verdant_lantern",
             Artifact::Hourglass => "hourglass",
+            Artifact::Wyrmhook => "wyrmhook",
+            Artifact::MidasCoin => "midas_coin",
+            Artifact::WildheartHorn => "wildheart_horn",
+            Artifact::Veil => "veil",
         }
     }
 
@@ -50,6 +74,10 @@ impl Artifact {
             Artifact::Dawnstring => 1,
             Artifact::VerdantLantern => 2,
             Artifact::Hourglass => 3,
+            Artifact::Wyrmhook => 4,
+            Artifact::MidasCoin => 5,
+            Artifact::WildheartHorn => 6,
+            Artifact::Veil => 7,
         }
     }
 
@@ -63,6 +91,10 @@ impl Artifact {
             Artifact::Dawnstring => "Dawnstring",
             Artifact::VerdantLantern => "The Verdant Lantern",
             Artifact::Hourglass => "The Hourglass of Echoes",
+            Artifact::Wyrmhook => "Wyrmhook",
+            Artifact::MidasCoin => "The Midas Coin",
+            Artifact::WildheartHorn => "The Wildheart Horn",
+            Artifact::Veil => "The Veil of the Unseen",
         }
     }
 
@@ -77,6 +109,10 @@ impl Artifact {
             Artifact::Dawnstring => 0xFFD860,
             Artifact::VerdantLantern => 0x5AF07A,
             Artifact::Hourglass => 0xD8A8FF,
+            Artifact::Wyrmhook => 0x4AC8B8,
+            Artifact::MidasCoin => 0xFFC830,
+            Artifact::WildheartHorn => 0x9AD050,
+            Artifact::Veil => 0x8A7AA8,
         }
     }
 
@@ -87,6 +123,10 @@ impl Artifact {
             Artifact::Dawnstring => "Strung with the first light of the first morning. The dead remember it.",
             Artifact::VerdantLantern => "It burns with whatever its bearer is sure of.",
             Artifact::Hourglass => "Its sand falls upward, if you watch it long enough.",
+            Artifact::Wyrmhook => "Cut from the jaw of the last sea-wyrm. It still wants to bite.",
+            Artifact::MidasCoin => "Both its faces are the same king's, and he is smiling on only one.",
+            Artifact::WildheartHorn => "The herds that answer it ran on these plains before there were roads.",
+            Artifact::Veil => "Woven from the hour between dusk and dark.",
         }
     }
 
@@ -97,6 +137,10 @@ impl Artifact {
             Artifact::Dawnstring => Power { name: "Sunfire", describe: "Its arrows burn, and strike the undead three times as hard (passive).", cooldown_ticks: 0 },
             Artifact::VerdantLantern => Power { name: "Construct", describe: "Make a bridge of light where you look (sneak to cycle: bridge, wall, fist).", cooldown_ticks: 40 },
             Artifact::Hourglass => Power { name: "Rewind", describe: "Step back to where you were three seconds ago, with the health you had then.", cooldown_ticks: 400 },
+            Artifact::Wyrmhook => Power { name: "Grapple", describe: "The hook bites where you aim (up to 32 blocks) and flings you after it.", cooldown_ticks: 50 },
+            Artifact::MidasCoin => Power { name: "Flip", describe: "Heads: fortune smiles (strength, speed, luck). Tails: gold hails on the foes around you.", cooldown_ticks: 600 },
+            Artifact::WildheartHorn => Power { name: "Stampede", describe: "Spirit beasts thunder ahead, trampling and tossing every foe in their path.", cooldown_ticks: 400 },
+            Artifact::Veil => Power { name: "Vanish", describe: "You fade from sight, and every monster hunting you loses the trail.", cooldown_ticks: 600 },
         }
     }
 
@@ -107,6 +151,10 @@ impl Artifact {
             Artifact::Dawnstring => Power { name: "Sunfall", describe: "A column of sunlight falls where you aim, searing all foes in it.", cooldown_ticks: 600 },
             Artifact::VerdantLantern => Power { name: "Shape", describe: "Choose the next construct: bridge, wall or fist.", cooldown_ticks: 0 },
             Artifact::Hourglass => Power { name: "Stillness", describe: "Foes around you freeze in time for a few seconds.", cooldown_ticks: 900 },
+            Artifact::Wyrmhook => Power { name: "Reel", describe: "Hook the foe you aim at and drag it to your feet.", cooldown_ticks: 120 },
+            Artifact::MidasCoin => Power { name: "Golden Touch", describe: "The foe you aim at turns to gold for a while: frozen, and worth a fortune if it dies so.", cooldown_ticks: 900 },
+            Artifact::WildheartHorn => Power { name: "Charm", describe: "The monster you aim at fights for you for half a minute.", cooldown_ticks: 900 },
+            Artifact::Veil => Power { name: "Shadow Dance", describe: "Step from shadow to shadow behind up to three foes, striking each.", cooldown_ticks: 500 },
         }
     }
 
@@ -118,6 +166,10 @@ impl Artifact {
             Artifact::Dawnstring => (&[Theme::Crypt], false),
             Artifact::VerdantLantern => (&[], true),
             Artifact::Hourglass => (&[Theme::Hideout, Theme::Crypt], true),
+            Artifact::Wyrmhook => (&[Theme::Mine, Theme::Hideout], false),
+            Artifact::MidasCoin => (&[Theme::Hideout], true),
+            Artifact::WildheartHorn => (&[], true),
+            Artifact::Veil => (&[Theme::Crypt, Theme::Hideout], false),
         }
     }
 }
@@ -143,6 +195,35 @@ impl Construct {
         let i = Self::ALL.iter().position(|c| *c == self).unwrap_or(0);
         Self::ALL[(i + 1) % Self::ALL.len()]
     }
+}
+
+/// What the Midas Coin's flip lands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flip {
+    Heads,
+    Tails,
+}
+
+pub fn flip(roll: f64) -> Flip {
+    if roll < 0.5 { Flip::Heads } else { Flip::Tails }
+}
+
+/// What a gilded foe is worth when it dies (copper), from a roll in [0, 1).
+pub fn gilded_worth(roll: f64) -> u32 {
+    40 + (roll * 80.0) as u32
+}
+
+/// How long a charmed monster fights for you, and a gilded foe stays gold (ticks).
+pub const CHARM_TICKS: u64 = 20 * 30;
+pub const GILDED_TICKS: i32 = 20 * 8;
+
+/// The Wyrmhook's pull: a velocity that carries the player from `from` toward `to`, arcing up
+/// a little so they clear the lip of whatever they hooked.
+pub fn grapple_velocity(from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+    let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(0.001);
+    let speed = (len * 0.16).clamp(0.8, 3.2);
+    [d[0] / len * speed, d[1] / len * speed + 0.45, d[2] / len * speed]
 }
 
 /// How long the lantern's blocks last (ticks).
@@ -291,11 +372,11 @@ mod tests {
     #[test]
     fn each_artifact_is_found_once_and_changes_hands() {
         let mut l = Ledger::default();
-        assert_eq!(l.unfound_for_theme(Theme::Mine), vec![Artifact::Thunderfall]);
+        assert_eq!(l.unfound_for_theme(Theme::Mine), vec![Artifact::Thunderfall, Artifact::Wyrmhook]);
         assert!(l.unfound_for_shrines().contains(&Artifact::VerdantLantern));
         assert!(l.find(Artifact::Thunderfall, (7, "Alex"), 3));
         assert!(!l.find(Artifact::Thunderfall, (8, "Steve"), 4));
-        assert!(l.unfound_for_theme(Theme::Mine).is_empty());
+        assert_eq!(l.unfound_for_theme(Theme::Mine), vec![Artifact::Wyrmhook]);
         assert!(!l.bear(Artifact::Thunderfall, (7, "Alex")));
         assert!(l.bear(Artifact::Thunderfall, (u128::MAX - 3, "Steve")));
         assert!(!l.bear(Artifact::Dawnstring, (1, "x")), "not found yet");
@@ -325,6 +406,12 @@ mod tests {
         for t in 0..200 {
             e.mark(t * 10, [t as f64, 64.0, 0.0], 20.0 - t as f32 * 0.05);
         }
+        let v = grapple_velocity([0.0, 64.0, 0.0], [20.0, 70.0, 0.0]);
+        assert!(v[0] > 1.0 && v[1] > 0.45 && v[2].abs() < 1e-9);
+        let near = grapple_velocity([0.0, 64.0, 0.0], [1.0, 64.0, 0.0]);
+        assert!((near[0] - 0.8).abs() < 1e-9, "a short pull still moves you");
+        assert_eq!((flip(0.2), flip(0.7)), (Flip::Heads, Flip::Tails));
+        assert!((40..120).contains(&gilded_worth(0.99)));
         let (pos, _) = e.back().unwrap();
         // The oldest kept is ECHO_TICKS back from the last mark (tick 1990).
         assert_eq!(pos[0], (1990 - ECHO_TICKS) as f64 / 10.0);

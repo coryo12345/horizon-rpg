@@ -45,4 +45,36 @@ Artifacts never break, never despawn when dropped, and can't burn. Press `H` and
 - **Sneak + use · Stillness**: Foes around you freeze in time for a few seconds. (45s cooldown)
 - Found with: hideout delve bosses, crypt delve bosses, shrine trials.
 
+### Wyrmhook
+
+*Cut from the jaw of the last sea-wyrm. It still wants to bite.*
+
+- **Use · Grapple**: The hook bites where you aim (up to 32 blocks) and flings you after it. (2s cooldown)
+- **Sneak + use · Reel**: Hook the foe you aim at and drag it to your feet. (6s cooldown)
+- Found with: mine delve bosses, hideout delve bosses.
+
+### The Midas Coin
+
+*Both its faces are the same king's, and he is smiling on only one.*
+
+- **Use · Flip**: Heads: fortune smiles (strength, speed, luck). Tails: gold hails on the foes around you. (30s cooldown)
+- **Sneak + use · Golden Touch**: The foe you aim at turns to gold for a while: frozen, and worth a fortune if it dies so. (45s cooldown)
+- Found with: hideout delve bosses, shrine trials.
+
+### The Wildheart Horn
+
+*The herds that answer it ran on these plains before there were roads.*
+
+- **Use · Stampede**: Spirit beasts thunder ahead, trampling and tossing every foe in their path. (20s cooldown)
+- **Sneak + use · Charm**: The monster you aim at fights for you for half a minute. (45s cooldown)
+- Found with: shrine trials.
+
+### The Veil of the Unseen
+
+*Woven from the hour between dusk and dark.*
+
+- **Use · Vanish**: You fade from sight, and every monster hunting you loses the trail. (30s cooldown)
+- **Sneak + use · Shadow Dance**: Step from shadow to shadow behind up to three foes, striking each. (25s cooldown)
+- Found with: crypt delve bosses, hideout delve bosses.
+
 Thunderfall in the hand is a heavy hammer too (10 attack damage). Its throw reaches 24 blocks, striking each foe it passes once on the way out and once on the way back. The Verdant Lantern's bridges and walls are blocks of green light that fade after 15 seconds (and only fill empty space). The Hourglass remembers 3 seconds.

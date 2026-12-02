@@ -14,7 +14,7 @@
 | `/rpg delve` | anyone | the nearest delve, its boss and where it waits |
 | `/rpg npcs` | anyone | residents nearby and where they're heading |
 | `/rpg artifacts` | anyone | the world's artifacts: who found them, who bears them |
-| `/rpg artifact <name>` | operator | grant an artifact that hasn't been found (thunderfall, dawnstring, verdant_lantern, hourglass) |
+| `/rpg artifact <name>` | operator | grant an artifact that hasn't been found, or restore a lost one (thunderfall, dawnstring, verdant_lantern, hourglass, wyrmhook, midas_coin, wildheart_horn, veil) |
 | `/rpg setlevel <player> <skill> <level>` | operator | set a skill's level |
 | `/rpg addxp <player> <skill> <amount>` | operator | add skill XP |
 | `/rpg resetcooldowns [player]` | operator | clear ability cooldowns |

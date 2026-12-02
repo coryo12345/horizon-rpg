@@ -7,7 +7,9 @@ use super::registry;
 use super::session::{self, Notice};
 use super::spells::{around, is_undead};
 use super::text::{self, GREY};
-use crate::rpg::artifacts::{Artifact, CONSTRUCT_TICKS, Construct, Echoes, Ledger, cardinal, construct_blocks};
+use crate::rpg::artifacts::{
+    Artifact, CHARM_TICKS, CONSTRUCT_TICKS, Construct, Echoes, Flip, GILDED_TICKS, Ledger, cardinal, construct_blocks, flip, gilded_worth, grapple_velocity,
+};
 use mod_api::{
     ActiveEffect, BlockUpdateFlags, ClipBlock, ClipFluid, Compound, Flow, Holder, HostSide, InteractionResult, PlayerRef,
     RightClickItemEvent, ServerHost, SoundSource, Tag, item::item_stack::ItemStack,
@@ -46,6 +48,12 @@ struct State {
     constructs: Vec<(String, [i32; 3], u64)>,
     /// Artifacts lying on the ground: artifact tag → item entity.
     dropped: HashMap<u8, u32>,
+    /// Foes the Midas Coin turned to gold, and the tick it wears off.
+    gilded: HashMap<u32, u64>,
+    /// Monsters the Wildheart Horn charmed: entity → (the charmer, the tick it ends).
+    charmed: HashMap<u32, (u128, u64)>,
+    /// Shadow Dance steps still to take: (player, foe, tick).
+    dance: Vec<(u128, u32, u64)>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -139,15 +147,25 @@ pub fn grant(host: &mut dyn ServerHost, player: PlayerRef, a: Artifact) -> bool 
         return false;
     }
     save(host, l);
-    if let Some(stack) = make(host, a) {
-        let _ = player.give_stack(host, stack);
-    }
+    hand_over(host, player, a);
     let line = text::line([text::bold(format!("{name} has found {}!", a.name()), a.color()), text::colored(format!(" {}", a.legend()), GREY)]);
     for p in host.players().server_players() {
         let _ = p.tell(host, line.clone());
         let _ = p.play_sound(host, "minecraft:ui.toast.challenge_complete", SoundSource::Players, 1.0, 1.2);
     }
     true
+}
+
+/// Puts an artifact in a player's hands, or at their feet if they can't take it (dead): an
+/// artifact must never be lost (dropped ones don't burn or despawn).
+fn hand_over(host: &mut dyn ServerHost, player: PlayerRef, a: Artifact) {
+    let Some(stack) = make(host, a) else { return };
+    let alive = host.living(player.entity()).and_then(|l| l.health(host)).is_some_and(|h| h > 0.0);
+    if alive {
+        let _ = player.give_stack(host, stack);
+    } else if let (Some(level), Some(p)) = (player.level(host), player.entity().position(host)) {
+        let _ = level.spawn_item(host, p[0], p[1] + 0.5, p[2], stack, 10);
+    }
 }
 
 /// An unfound artifact a delve boss of `theme` might carry, rolled with `roll` in [0, 1).
@@ -203,6 +221,14 @@ pub fn on_right_click_item(host: HostSide<'_>, event: &mut RightClickItemEvent<'
         }
         (Artifact::Hourglass, false) => rewind(host, &ctx),
         (Artifact::Hourglass, true) => stillness(host, &ctx),
+        (Artifact::Wyrmhook, false) => grapple(host, &ctx),
+        (Artifact::Wyrmhook, true) => reel(host, &ctx),
+        (Artifact::MidasCoin, false) => flip_coin(host, &ctx),
+        (Artifact::MidasCoin, true) => golden_touch(host, &ctx),
+        (Artifact::WildheartHorn, false) => stampede(host, &ctx),
+        (Artifact::WildheartHorn, true) => charm(host, &ctx),
+        (Artifact::Veil, false) => vanish(host, &ctx),
+        (Artifact::Veil, true) => shadow_dance(host, &ctx),
     };
     if used {
         with(|s| s.ready.insert(key, now + power.cooldown_ticks));
@@ -358,6 +384,294 @@ fn stillness(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
     !foes.is_empty()
 }
 
+/// A chain of particles from `a` to `b`.
+fn chain(host: &mut dyn ServerHost, ctx: &Ctx, a: [f64; 3], b: [f64; 3], key: mod_api::ParticleKey) {
+    let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+    let n = (d * 2.0).ceil().clamp(2.0, 80.0) as i32;
+    for i in 0..=n {
+        let t = i as f64 / n as f64;
+        ctx.particles_at(host, key, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], 1, 0.02);
+    }
+}
+
+/// Wyrmhook: bite where the bearer aims and fling them after it.
+fn grapple(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return false };
+    let Some(at) = super::spells::ray_point(host, ctx, 32.0) else {
+        tell(ctx.player, "The hook finds nothing to bite.");
+        return false;
+    };
+    chain(host, ctx, ctx.eye(), at, px.crit);
+    ctx.particles_at(host, px.crit, at, 12, 0.3);
+    ctx.player.set_velocity(host, grapple_velocity(ctx.pos, at));
+    // A soft landing after the fling.
+    ctx.effect(host, fx.slow_falling, 40, 0);
+    ctx.sound(host, "minecraft:item.trident.riptide_1", 1.2);
+    ctx.level.play_sound(host, "minecraft:block.chain.place", at, SoundSource::Players, 1.0, 0.8);
+    true
+}
+
+/// Wyrmhook: hook a foe and drag it in.
+fn reel(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let Some(px) = registry::particles() else { return false };
+    let Some((foe, at)) = super::spells::ray(host, ctx, 24.0, px.crit) else {
+        tell(ctx.player, "No foe on the end of the line.");
+        return false;
+    };
+    let d = [ctx.pos[0] - at[0], ctx.pos[1] - at[1], ctx.pos[2] - at[2]];
+    let len = (d[0] * d[0] + d[2] * d[2]).sqrt().max(0.001);
+    let pull = (len * 0.25).clamp(0.8, 3.0);
+    // The bite first (its knockback would push the foe away), then the pull.
+    foe.set_invulnerable_time(host, 0);
+    foe.hurt(host, "minecraft:player_attack", 4.0, Some(ctx.entity), Some(ctx.entity));
+    let _ = foe.set_velocity(host, [d[0] / len * pull, 0.5 + d[1].max(0.0) * 0.08, d[2] / len * pull]);
+    ctx.sound(host, "minecraft:entity.fishing_bobber.retrieve", 0.7);
+    true
+}
+
+/// The Midas Coin's flip.
+fn flip_coin(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return false };
+    let (roll, coins) = {
+        let mut s = session::lock();
+        (s.rng.f64(), 1 + s.rng.below(6) as u32)
+    };
+    ctx.sound(host, "minecraft:entity.experience_orb.pickup", 1.8);
+    match flip(roll) {
+        Flip::Heads => {
+            ctx.effect(host, fx.strength, 600, 1);
+            ctx.effect(host, fx.speed, 600, 1);
+            if let Some(luck) = registry::effect("minecraft:luck") {
+                ctx.effect(host, luck, 600, 1);
+            }
+            ctx.particles(host, px.happy, 30, 0.8);
+            session::lock().notify(ctx.player.uuid(), Notice::Callout("Heads! Fortune smiles."));
+        }
+        Flip::Tails => {
+            for e in ctx.targets(host, 8.0, None) {
+                e.set_invulnerable_time(host, 0);
+                e.hurt(host, "minecraft:falling_anvil", 8.0, Some(ctx.entity), Some(ctx.entity));
+                if let Some(p) = e.position(host) {
+                    ctx.particles_at(host, px.crit, [p[0], p[1] + 2.5, p[2]], 12, 0.4);
+                }
+            }
+            super::quests::give_coins(host, ctx.player, coins);
+            ctx.sound(host, "minecraft:block.chain.break", 0.6);
+            session::lock().notify(ctx.player.uuid(), Notice::Callout("Tails! Gold hails down."));
+        }
+    }
+    true
+}
+
+/// The Midas Coin's touch: the foe turns to gold.
+fn golden_touch(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return false };
+    let Some((foe, at)) = super::spells::ray(host, ctx, 20.0, px.crit) else {
+        tell(ctx.player, "The coin finds no one to touch.");
+        return false;
+    };
+    if let Some(living) = host.living(foe) {
+        living.add_effect(host, &ActiveEffect::new(fx.slowness, GILDED_TICKS, 9, false, true, true));
+        living.add_effect(host, &ActiveEffect::new(fx.weakness, GILDED_TICKS, 4, false, true, true));
+    }
+    let _ = foe.set_glowing(host, true);
+    ctx.particles_at(host, px.happy, [at[0], at[1] + 1.0, at[2]], 25, 0.5);
+    ctx.level.play_sound(host, "minecraft:block.amethyst_block.place", at, SoundSource::Players, 1.0, 0.6);
+    let until = with(|s| s.tick) + GILDED_TICKS as u64;
+    with(|s| s.gilded.insert(foe.id(), until));
+    true
+}
+
+/// The Wildheart Horn's stampede: spirit beasts thunder ahead in a line, half a second a stride.
+fn stampede(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let [fx, _, fz] = ctx.flat_look();
+    for i in 1..=6 {
+        let at = [ctx.pos[0] + fx * 2.5 * i as f64, ctx.pos[1], ctx.pos[2] + fz * 2.5 * i as f64];
+        super::pulses::schedule(host, ctx.level, i as u64 * 3, super::pulses::Pulse::Stampede { player: ctx.player.uuid(), at, push: [fx, fz] });
+    }
+    ctx.sound(host, "minecraft:item.goat_horn.sound.0", 1.0);
+    true
+}
+
+/// One stride of the stampede (run by `pulses`).
+pub fn stampede_stride(host: &mut dyn ServerHost, player: u128, at: [f64; 3], push: [f64; 2]) {
+    let (Some(p), Some(px)) = (host.player(player), registry::particles()) else { return };
+    let Some(ctx) = Ctx::new(host, p) else { return };
+    for side in [-1.5, 0.0, 1.5] {
+        let spot = [at[0] - push[1] * side, at[1] + 0.3, at[2] + push[0] * side];
+        ctx.particles_at(host, px.cloud, spot, 6, 0.4);
+        ctx.particles_at(host, px.poof, [spot[0], spot[1] + 0.8, spot[2]], 3, 0.3);
+    }
+    for e in around(host, &ctx, at, 2.6) {
+        e.set_invulnerable_time(host, 0);
+        e.hurt(host, "minecraft:player_attack", 6.0, Some(ctx.entity), Some(ctx.entity));
+        let _ = e.set_velocity(host, [push[0] * 1.2, 0.6, push[1] * 1.2]);
+    }
+    ctx.level.play_sound(host, "minecraft:entity.ravager.step", at, SoundSource::Players, 1.0, 1.2);
+}
+
+/// The Wildheart Horn's charm: a monster fights for the bearer a while.
+fn charm(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let Some(px) = registry::particles() else { return false };
+    let Some((foe, at)) = super::spells::ray(host, ctx, 16.0, px.heart) else {
+        tell(ctx.player, "No beast hears the horn.");
+        return false;
+    };
+    if super::delves::is_boss(foe.id()) {
+        tell(ctx.player, "This one answers to no horn.");
+        return false;
+    }
+    if let Some(mob) = host.mob(foe) {
+        let _ = mob.set_target(host, None);
+    }
+    ctx.particles_at(host, px.heart, [at[0], at[1] + 1.5, at[2]], 10, 0.4);
+    ctx.sound(host, "minecraft:item.goat_horn.sound.2", 1.3);
+    let until = with(|s| s.tick) + CHARM_TICKS;
+    with(|s| s.charmed.insert(foe.id(), (ctx.player.uuid(), until)));
+    true
+}
+
+/// Every second, charmed monsters turn on the nearest other foe (never their charmer).
+fn lead_charmed(host: &mut dyn ServerHost, tick: u64) {
+    let charmed: Vec<(u32, u128, u64)> = with(|s| s.charmed.iter().map(|(e, (p, t))| (*e, *p, *t)).collect());
+    for (entity, player, until) in charmed {
+        let Some(e) = host.entity(entity) else {
+            with(|s| s.charmed.remove(&entity));
+            continue;
+        };
+        if tick >= until {
+            with(|s| s.charmed.remove(&entity));
+            if let Some(mob) = host.mob(e) {
+                let _ = mob.set_target(host, None);
+            }
+            continue;
+        }
+        let (Some(pos), Some(level)) = (e.position(host), e.level(host)) else { continue };
+        let me = host.player(player).map(|p| p.entity().id());
+        let r = 16.0;
+        let prey = level
+            .entities_in(host, [pos[0] - r, pos[1] - 4.0, pos[2] - r], [pos[0] + r, pos[1] + 4.0, pos[2] + r])
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|o| o.id() != entity && Some(o.id()) != me && super::abilities::is_foe(host, *o))
+            .filter_map(|o| Some((o.position(host)?, o)))
+            .min_by(|a, b| {
+                let d = |p: [f64; 3]| (p[0] - pos[0]).powi(2) + (p[2] - pos[2]).powi(2);
+                d(a.0).total_cmp(&d(b.0))
+            });
+        if let (Some(mob), Some((_, target))) = (host.mob(e), prey)
+            && let Some(living) = host.living(target)
+        {
+            let _ = mob.set_target(host, Some(living));
+        }
+        if let Some(px) = registry::particles() {
+            level.send_particles(host, &mod_api::ParticleOptions::simple(px.heart), None, [pos[0], pos[1] + 2.0, pos[2]], [0.2, 0.1, 0.2], 0.0, 1);
+        }
+    }
+}
+
+/// The Veil: vanish, and every monster hunting you loses the trail.
+fn vanish(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let (Some(fx), Some(px)) = (registry::effects(), registry::particles()) else { return false };
+    ctx.effect(host, fx.invisibility, 160, 0);
+    ctx.effect(host, fx.speed, 160, 0);
+    let r = 24.0;
+    let [x, y, z] = ctx.pos;
+    for e in ctx.level.entities_in(host, [x - r, y - 8.0, z - r], [x + r, y + 8.0, z + r]).unwrap_or_default() {
+        if let Some(mob) = host.mob(e)
+            && mob.target(host).is_some_and(|t| t.entity().id() == ctx.entity.id())
+        {
+            let _ = mob.set_target(host, None);
+        }
+    }
+    ctx.particles(host, px.large_smoke, 30, 0.6);
+    ctx.sound(host, "minecraft:entity.illusioner.mirror_move", 1.0);
+    true
+}
+
+/// The Veil's dance: behind up to three foes, a strike each, a heartbeat apart.
+fn shadow_dance(host: &mut dyn ServerHost, ctx: &Ctx) -> bool {
+    let mut foes: Vec<(f64, u32)> = ctx
+        .targets(host, 12.0, None)
+        .into_iter()
+        .filter_map(|e| {
+            let p = e.position(host)?;
+            Some(((p[0] - ctx.pos[0]).powi(2) + (p[2] - ctx.pos[2]).powi(2), e.id()))
+        })
+        .collect();
+    if foes.is_empty() {
+        tell(ctx.player, "No shadows to dance through.");
+        return false;
+    }
+    foes.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let now = with(|s| s.tick);
+    with(|s| {
+        for (i, (_, e)) in foes.into_iter().take(3).enumerate() {
+            s.dance.push((ctx.player.uuid(), e, now + i as u64 * 8));
+        }
+    });
+    true
+}
+
+fn dance_steps(host: &mut dyn ServerHost, tick: u64) {
+    let due: Vec<(u128, u32)> = with(|s| {
+        let (due, keep): (Vec<_>, Vec<_>) = s.dance.drain(..).partition(|(_, _, t)| *t <= tick);
+        s.dance = keep;
+        due.into_iter().map(|(p, e, _)| (p, e)).collect()
+    });
+    for (player, entity) in due {
+        let (Some(p), Some(foe), Some(px)) = (host.player(player), host.entity(entity), registry::particles()) else { continue };
+        let (Some(fp), Some(look)) = (foe.position(host), foe.view_vector(host)) else { continue };
+        let Some(ctx) = Ctx::new(host, p) else { continue };
+        ctx.particles(host, px.large_smoke, 12, 0.4);
+        let len = (look[0] * look[0] + look[2] * look[2]).sqrt().max(0.001);
+        let behind = [fp[0] - look[0] / len * 1.3, fp[1], fp[2] - look[2] / len * 1.3];
+        let yaw = (-(fp[0] - behind[0]).atan2(fp[2] - behind[2])).to_degrees() as f32;
+        let _ = p.entity().teleport_to(host, behind, Some([yaw, 10.0]));
+        foe.set_invulnerable_time(host, 0);
+        foe.hurt(host, "minecraft:player_attack", 9.0, Some(p.entity()), Some(p.entity()));
+        ctx.level.play_sound(host, "minecraft:entity.player.attack.crit", behind, SoundSource::Players, 1.0, 0.8);
+        ctx.particles_at(host, px.crit, [fp[0], fp[1] + 1.0, fp[2]], 12, 0.3);
+    }
+}
+
+/// A gilded foe's gold wears off; one that dies gilded is worth a fortune.
+fn ungild(host: &mut dyn ServerHost, tick: u64) {
+    let done: Vec<u32> = with(|s| {
+        let done: Vec<u32> = s.gilded.iter().filter(|(_, t)| **t <= tick).map(|(e, _)| *e).collect();
+        for e in &done {
+            s.gilded.remove(e);
+        }
+        done
+    });
+    for e in done {
+        if let Some(e) = host.entity(e) {
+            let _ = e.set_glowing(host, false);
+        }
+    }
+}
+
+/// A foe that dies gilded drops its weight in coin.
+pub fn on_living_drops(host: &mut dyn ServerHost, event: &mut mod_api::LivingDropsEvent<'_>) {
+    if with(|s| s.gilded.remove(&event.entity)).is_none() {
+        return;
+    }
+    let Some(pos) = host.entity(event.entity).and_then(|e| e.position(host)) else { return };
+    let roll = session::lock().rng.f64();
+    let coins = crate::rpg::economy::coins_for(gilded_worth(roll));
+    for (i, (id, _)) in crate::rpg::economy::COINS.iter().enumerate() {
+        if coins[i] == 0 {
+            continue;
+        }
+        if let Some(stack) = super::quests::stack(host, id, coins[i]) {
+            event.drops.push(mod_api::ItemDrop::new(stack, [pos[0], pos[1] + 0.5, pos[2]], [0.0, 0.3, 0.0], 10));
+        }
+    }
+    if let Some(stack) = super::quests::stack(host, "minecraft:gold_nugget", 3 + (roll * 6.0) as u32) {
+        event.drops.push(mod_api::ItemDrop::new(stack, [pos[0], pos[1] + 0.5, pos[2]], [0.0, 0.3, 0.0], 10));
+    }
+}
+
 /// Every tick: the hammer's flight, fading constructs; each half second, echoes for the
 /// hourglass; each second, who bears what.
 pub fn on_server_tick(host: &mut dyn ServerHost) {
@@ -366,6 +680,11 @@ pub fn on_server_tick(host: &mut dyn ServerHost) {
         s.tick
     });
     fly(host);
+    dance_steps(host, tick);
+    if tick % 20 == 3 {
+        lead_charmed(host, tick);
+        ungild(host, tick);
+    }
     if tick % 10 == 0 {
         for p in host.players().server_players() {
             let (Some(pos), Some(h)) = (p.entity().position(host), host.living(p.entity()).and_then(|l| l.health(host))) else { continue };
@@ -557,15 +876,17 @@ pub fn report(host: &mut dyn ServerHost) -> Vec<mod_api::Text> {
     out
 }
 
-/// `/rpg artifact <key>` (op): grants an artifact if it hasn't been found.
+/// `/rpg artifact <key>` (op): grants an artifact if it hasn't been found, or makes it again if
+/// it has (to restore one lost: if the old one still exists, there are now two).
 pub fn admin_grant(host: &mut dyn ServerHost, player: PlayerRef, key: &str) -> Vec<mod_api::Text> {
     let Some(a) = Artifact::from_key(key) else {
         let keys: Vec<&str> = Artifact::ALL.iter().map(|a| a.key()).collect();
         return vec![text::colored(format!("Artifacts: {}", keys.join(", ")), GREY)];
     };
     if grant(host, player, a) {
-        Vec::new()
-    } else {
-        vec![text::colored(format!("{} has already been found in this world.", a.name()), 0xE05A47)]
+        return Vec::new();
     }
+    hand_over(host, player, a);
+    let found_by = ledger(host).record(a).map(|r| r.found_by.clone()).unwrap_or_default();
+    vec![text::colored(format!("{} was already found (by {found_by}); restored a copy. If the original still exists, there are now two.", a.name()), 0xE0A040)]
 }

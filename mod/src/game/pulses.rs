@@ -20,6 +20,8 @@ pub enum Pulse {
     Slam { player: u128, damage: f32, tries: u8 },
     /// Arrow Rain: one wave.
     ArrowWave { player: u128, at: [f64; 3], arrows: u32, damage: f32, left: u32 },
+    /// One stride of the Wildheart Horn's stampede.
+    Stampede { player: u128, at: [f64; 3], push: [f64; 2] },
     /// One pulse of Dawnstring's Sunfall.
     Sunbeam { player: u128, at: [f64; 3], last: bool },
     /// Meteor: falling (`step` of 4), then the impact.
@@ -152,6 +154,7 @@ fn run(host: &mut dyn ServerHost, level: LevelRef, pulse: Pulse) {
     match pulse {
         Pulse::Dismiss { entity } => dismiss(host, entity),
         Pulse::Sunbeam { player, at, last } => super::artifacts::sunbeam(host, player, at, last),
+        Pulse::Stampede { player, at, push } => super::artifacts::stampede_stride(host, player, at, push),
         Pulse::Spin { player, damage } => {
             let Some(ctx) = caster(host, level, player) else { return };
             for e in ctx.targets(host, 3.5, None) {

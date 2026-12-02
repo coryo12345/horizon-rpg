@@ -166,6 +166,96 @@ def hourglass():
     return img
 
 
+def wyrmhook():
+    """A pale bone hook, barbed, on a loop of dark chain running up to the top-right."""
+    img, px = canvas()
+    put = putter(px)
+    bone, bone_dark, barb = (0xE8, 0xE0, 0xC8), (0xB0, 0xA4, 0x88), (0x5A, 0xC8, 0xB8)
+    # The hook: a J from (4,3) down and round to (9,12), curling up to a barb at (11,8).
+    hook = [(4, 3), (4, 4), (4, 5), (4, 6), (4, 7), (4, 8), (4, 9), (5, 10), (5, 11), (6, 12), (7, 12), (8, 12), (9, 11), (10, 10), (10, 9), (11, 8)]
+    for i, (x, y) in enumerate(hook):
+        put(x, y, bone if i % 4 else bone_dark)
+        put(x + 1, y, bone_dark if i < 6 else bone)
+    put(12, 7, barb)
+    put(11, 7, barb)
+    put(10, 8, barb)
+    # The chain: links alternating dark and light from the shank up to the corner.
+    for i, (x, y) in enumerate([(5, 2), (6, 1), (7, 1), (8, 2), (9, 2), (10, 1), (11, 1), (12, 2), (13, 2), (14, 1)]):
+        put(x, y, (0x5A, 0x64, 0x6E) if i % 2 else (0x8A, 0x96, 0xA0))
+    outline(img)
+    return img
+
+
+def midas_coin():
+    """A large gold coin, a crowned king's head in relief, catching the light."""
+    img, px = canvas()
+    put = putter(px)
+    rim, face, shine, dark = (0xC8, 0x90, 0x20), (0xFF, 0xCC, 0x40), (0xFF, 0xF0, 0xA0), (0xA0, 0x70, 0x10)
+    for y in range(16):
+        for x in range(16):
+            d = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** 0.5
+            if d <= 6.6:
+                put(x, y, rim if d > 5.6 else face)
+    # The king: a profile and a crown.
+    for x, y in ((6, 5), (7, 5), (8, 5), (6, 4), (8, 4), (7, 3)):
+        put(x, y, dark)
+    for x, y in ((6, 6), (7, 6), (8, 6), (6, 7), (7, 7), (8, 7), (9, 7), (6, 8), (7, 8), (8, 8), (7, 9), (8, 9), (6, 10), (7, 10)):
+        put(x, y, dark)
+    for x, y in ((4, 4), (4, 5), (5, 3), (10, 10), (11, 9)):
+        put(x, y, shine)
+    outline(img, (0x50, 0x34, 0x08))
+    return img
+
+
+def wildheart_horn():
+    """A great curved horn: thin at the mouthpiece on the left, sweeping up and over to a wide
+    bell on the right, banded with green-dyed leather."""
+    import math
+    img, px = canvas()
+    put = putter(px)
+    horn = [(0x8A, 0x6E, 0x48), (0xB8, 0x9C, 0x70), (0xD8, 0xC4, 0x98), (0xF0, 0xE4, 0xC4)]
+    steps = 40
+    for i in range(steps + 1):
+        t = i / steps
+        a = math.radians(200 + 140 * t)
+        cx, cy = 8 + 6.5 * math.cos(a), 13 + 9 * math.sin(a)
+        r = 0.6 + 2.4 * t * t
+        for y in range(16):
+            for x in range(16):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
+                    put(x, y, horn[min(3, int(t * 4))])
+        if i in (14, 15, 26, 27):
+            for dy in (-1, 0, 1):
+                put(round(cx), round(cy) + dy, (0x4A, 0x9A, 0x3A))
+    # The bell's dark mouth.
+    for x, y in ((13, 9), (14, 10), (13, 10), (14, 11)):
+        put(x, y, (0x3A, 0x28, 0x18))
+    outline(img)
+    return img
+
+
+def veil():
+    """A hooded veil of deep violet-grey, its face only darkness and two faint eyes."""
+    img, px = canvas()
+    put = putter(px)
+    cloth, cloth_light, cloth_dark = (0x4A, 0x40, 0x5E), (0x6A, 0x5E, 0x82), (0x2E, 0x28, 0x3C)
+    for y in range(1, 15):
+        half = min(y + 1, 6) if y < 9 else 6 + (y - 8) // 2
+        for x in range(8 - half, 8 + half):
+            put(x, y, cloth_light if x < 8 - half + 2 else cloth)
+    # The hood's opening: darkness and two eyes.
+    for y in range(4, 10):
+        w = 3 if 5 <= y <= 8 else 2
+        for x in range(8 - w, 8 + w):
+            put(x, y, (0x0C, 0x0A, 0x12))
+    put(6, 6, (0xB8, 0xA8, 0xFF))
+    put(9, 6, (0xB8, 0xA8, 0xFF))
+    for x in range(2, 14, 2):
+        put(x, 14, cloth_dark)
+    outline(img, (0x14, 0x10, 0x1C))
+    return img
+
+
 def write_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -178,19 +268,24 @@ def main():
         ("dawnstring", dawnstring, "minecraft:item/generated"),
         ("verdant_lantern", verdant_lantern, "minecraft:item/generated"),
         ("hourglass", hourglass, "minecraft:item/generated"),
+        ("wyrmhook", wyrmhook, "minecraft:item/handheld"),
+        ("midas_coin", midas_coin, "minecraft:item/generated"),
+        ("wildheart_horn", wildheart_horn, "minecraft:item/generated"),
+        ("veil", veil, "minecraft:item/generated"),
     ):
         draw().save(TEX / f"{name}.png")
         write_json(ASSETS / "models" / "item" / f"{name}.json", {"parent": parent, "textures": {"layer0": f"rpg:item/{name}"}})
         write_json(ASSETS / "items" / f"{name}.json", {"model": {"type": "minecraft:model", "model": f"rpg:item/{name}"}})
     # A preview sheet, eight times size, for checking by eye (not shipped).
-    sheet = Image.new("RGBA", (16 * 4 * 8, 16 * 8), (40, 40, 48, 255))
-    for i, name in enumerate(("thunderfall", "dawnstring", "verdant_lantern", "hourglass")):
+    names = ("thunderfall", "dawnstring", "verdant_lantern", "hourglass", "wyrmhook", "midas_coin", "wildheart_horn", "veil")
+    sheet = Image.new("RGBA", (128 * 4, 128 * 2), (40, 40, 48, 255))
+    for i, name in enumerate(names):
         tile = Image.open(TEX / f"{name}.png").resize((128, 128), Image.NEAREST)
-        sheet.alpha_composite(tile, (i * 128, 0))
+        sheet.alpha_composite(tile, ((i % 4) * 128, (i // 4) * 128))
     out = Path(__file__).resolve().parent.parent / "target-preview"
     out.mkdir(exist_ok=True)
     sheet.save(out / "artifacts.png")
-    print("wrote 4 artifact textures; preview in target-preview/artifacts.png")
+    print("wrote 8 artifact textures; preview in target-preview/artifacts.png")
 
 
 if __name__ == "__main__":

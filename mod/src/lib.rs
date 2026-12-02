@@ -206,6 +206,7 @@ impl Hooks for Mod {
 
     fn living_drops(&self, host: &mut dyn ServerHost, event: &mut LivingDropsEvent<'_>) -> Flow {
         game::mounts::on_living_drops(host, event);
+        game::artifacts::on_living_drops(host, event);
         game::gear::on_living_drops(host, event);
         game::delves::on_living_drops(host, event);
         game::magic::on_living_drops(host, event)

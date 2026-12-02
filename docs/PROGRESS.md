@@ -403,6 +403,23 @@ balance, server guide), settlement walls and gates.
       Rewind returned position and full health, Sunfall burned a husk, a dropped Thunderfall
       answered `H` from 25 blocks.
 
+- [x] **Four more artifacts** (eight in all): **Wyrmhook** (grapple: flung toward where the
+      hook bites, with slow falling; reel: drag a foe to your feet), **the Midas Coin** (flip:
+      heads blesses with strength, speed and luck, tails hails gold on nearby foes and drops a
+      few coins; golden touch: a foe freezes, glows, and drops 40-120 copper in coin and gold
+      nuggets if it dies gilded), **the Wildheart Horn** (stampede: six strides of spirit beasts
+      trampling and tossing foes; charm: a monster fights the nearest other foe for 30 s, never
+      its charmer; bosses refuse), **the Veil of the Unseen** (vanish: invisible and swift, and
+      monsters hunting you drop the trail; shadow dance: behind up to three foes in turn, a
+      strike each). Drawn textures; core tests for the grapple arc, the flip, gilded worth.
+      Fixes found in testing: an artifact granted to a dead player was lost (now it lands at
+      their feet); the reel's own hit knocked the foe away (hit first, then pull);
+      `/rpg artifact <key>` (op) restores a copy of a lost artifact. **Verified in game:**
+      grapple 20 blocks onto a ledge, reel from 16 blocks to the feet, tails paid coins, a
+      gilded husk dropped 4 silver 6 copper and nuggets, a charmed zombie fought two others,
+      stampede tossed a zombie 12 blocks, shadow dance struck two zombies from behind, and
+      four artifacts lost in a river when the tester drowned came back with `H`.
+
 ### Still open
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

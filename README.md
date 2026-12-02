@@ -36,10 +36,12 @@ registry.
   blessings.
 * **The forge**: blacksmiths hone gear to +5, reforge its affixes, and imbue weapons with an
   element (Flame, Frost, Venom, Storm, Radiant, Vampiric) that acts on every hit.
-* **Artifacts**: one-of-a-kind items, each found once per world and passed hand to hand:
+* **Artifacts**: eight one-of-a-kind items, each found once per world and passed hand to hand:
   Thunderfall (a hammer you hurl and call back), Dawnstring (a sun bow that brings down
-  Sunfall), the Verdant Lantern (bridges, walls and fists of light) and the Hourglass of Echoes
-  (step back three seconds).
+  Sunfall), the Verdant Lantern (bridges, walls and fists of light), the Hourglass of Echoes
+  (step back three seconds), Wyrmhook (a grappling hook), the Midas Coin (fortune, or a foe
+  turned to gold), the Wildheart Horn (a spirit stampede, or a monster charmed to your side)
+  and the Veil of the Unseen (vanish, or dance through three foes' shadows).
 
 **Wiki:** [docs/wiki/index.md](docs/wiki/index.md) (or open `docs/wiki/html/index.html` in a
 browser): skills, abilities, spells, gear, items and recipes, prices, quests, the realm, delves,
