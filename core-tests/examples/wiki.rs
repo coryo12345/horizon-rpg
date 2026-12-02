@@ -462,6 +462,7 @@ fn commands() -> String {
         ("/rpg npcs", "anyone", "residents nearby and where they're heading"),
         ("/rpg artifacts", "anyone", "the world's artifacts: who found them, who bears them"),
         ("/rpg reputation", "anyone", "your standing with every kingdom, and their alliances and rivalries"),
+        ("/rpg stampdelve", "operator", "build a Great Delve where you stand, to look at (no boss wakes in it)"),
         ("/rpg artifact <name>", "operator", "grant an artifact that hasn't been found, or restore a lost one (thunderfall, dawnstring, verdant_lantern, hourglass, wyrmhook, midas_coin, wildheart_horn, veil)"),
         ("/rpg setlevel <player> <skill> <level>", "operator", "set a skill's level"),
         ("/rpg addxp <player> <skill> <amount>", "operator", "add skill XP"),

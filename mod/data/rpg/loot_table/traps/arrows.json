@@ -7,7 +7,7 @@
         {
           "type": "minecraft:item",
           "name": "minecraft:arrow",
-          "functions": [{ "function": "minecraft:set_count", "count": { "min": 12, "max": 24 } }]
+          "functions": [{ "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 12, "max": 24 } }]
         }
       ]
     }

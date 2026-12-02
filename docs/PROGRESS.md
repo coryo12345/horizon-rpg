@@ -435,7 +435,7 @@ balance, server guide), settlement walls and gates.
       residents took Skystfraness to Unfriendly then Hostile (the rival kingdom unmoved); a bard
       then greeted "We know what you've done" and offered only news, directions and farewell.
 
-- [x] **Great Delves (code and unit tests; not yet seen in game).** About a third of delves
+- [x] **Great Delves.** About a third of delves
       (by seed) in worlds planned from now on are Great: 13-18 rooms on a 7x7 grid, two warden
       rooms (a named elite with 70 health and a chest), rows of pressure-plate arrow traps
       (dispensers below, loot table `rpg:traps/arrows`), a larger arena, and a lord ("Overlord of
@@ -444,11 +444,17 @@ balance, server guide), settlement walls and gates.
       twice as often. `WorldPlan::great_delves` (codec, false for older saved plans; the saved
       plan's flag wins over a fresh one) keeps old worlds' delves exactly as built; the feature
       piece carries "great" so it rebuilds as planned. `/rpg realm delve` names delves.
-      **Not verified in game:** the test world's two nearby delves weren't Great.
+      Traps are sprung by the mod, not redstone (an arrow from beneath passes through whoever
+      stands on the plate): stepping on a trap plate (a stone plate over an upward dispenser)
+      drops two arrows from murder holes in the ceiling, rearming after 2.5 s. Wardens have 60
+      health and 6 armour and keep their own weapon's hit (a raised attack on a vindicator's axe
+      killed a player at once). `/rpg stampdelve` (op) builds a Great Delve where you stand, for
+      a look. **Verified in game** (stamped): the Great Smugglers' Den with 2 "Bandit Lieutenant"
+      wardens, 18 trap dispensers, 10 chests filled; a trap hit the player from the ceiling. The
+      lord's rally and party scaling are unit-tested, not yet fought.
 
 ### Still open
-- See a Great Delve in game (a new world; `/rpg realm delve` names them): traps, wardens,
-  rally, party scaling.
+- Fight a Great Delve's lord in game (rally at 2/3 and 1/3, party scaling).
 - From the owner's list: a main story; custom armour and weapon designs.
 - A dedicated-server run (needs the Minecraft EULA accepted for the server; not done without
   the owner's consent). Single player exercises the same client/server split and payloads.

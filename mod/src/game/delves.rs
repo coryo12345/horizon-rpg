@@ -82,6 +82,9 @@ fn save_cleared(host: &mut dyn ServerHost, c: Cleared) {
 /// Every second (from the server tick).
 pub fn on_tick(host: &mut dyn ServerHost) {
     let ticks = session::lock().ticks;
+    if ticks % 5 == 2 {
+        spring_traps(host, ticks);
+    }
     if ticks % 20 != 7 {
         return;
     }
@@ -244,7 +247,93 @@ fn close_bar(host: &mut dyn ServerHost, id: &str) {
     }
 }
 
-/// A warden's body: a named, tougher guard (health, armour, a harder hit).
+/// `/rpg stampdelve` (op): builds a Great Delve right here, its entrance at the player's feet,
+/// to look at (rooms, traps, wardens, chests). It isn't a planned place: no boss wakes in it.
+pub fn stamp(host: &mut dyn ServerHost, player: PlayerRef) -> Vec<mod_api::Text> {
+    let (Some(level), Some(pos)) = (player.level(host), player.entity().position(host)) else { return Vec::new() };
+    let seed = with(|s| s.rng.get_or_insert_with(|| Rng::new(7)).next_u64());
+    // A seed whose delve is great.
+    let seed = (0..64u64).map(|i| seed ^ (i << 20)).find(|s| dungeon::great(*s)).unwrap_or(seed);
+    let origin = [pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32];
+    let title = dungeon::name(seed, true);
+    let b = dungeon::build(seed, true, origin[1], &title);
+    let mut states: std::collections::HashMap<&str, Option<mod_api::BlockState>> = std::collections::HashMap::new();
+    let flags = mod_api::BlockUpdateFlags::CLIENTS;
+    for (p, block) in &b.blocks {
+        let state = *states.entry(block).or_insert_with(|| host.block_state_id(block));
+        if let Some(state) = state {
+            let _ = level.set_block(host, [origin[0] + p[0], origin[1] + p[1], origin[2] + p[2]], state, flags);
+        }
+    }
+    let mut unfilled = 0;
+    for c in &b.chests {
+        let at = [origin[0] + c.pos[0], origin[1] + c.pos[1], origin[2] + c.pos[2]];
+        let data: Compound = [("LootTable".into(), Tag::String(c.loot_table.into())), ("LootTableSeed".into(), Tag::Long(seed as i64 ^ at[0] as i64))].into();
+        match host.block_entity(level, at).map(|be| be.merge_data(host, data)) {
+            Some(Ok(_)) => {}
+            other => {
+                unfilled += 1;
+                rpg_warn!("stampdelve: no loot at {at:?}: {other:?}");
+            }
+        }
+    }
+    let mut wardens = 0;
+    for s in &b.spawns {
+        let at = [origin[0] as f64 + s.pos[0], origin[1] as f64 + s.pos[1], origin[2] as f64 + s.pos[2]];
+        let nbt = if s.elite {
+            wardens += 1;
+            elite_nbt(s.kind)
+        } else {
+            [("PersistenceRequired".into(), Tag::Byte(1))].into()
+        };
+        host.summon(OVERWORLD, s.kind, at, nbt);
+    }
+    let traps = b.chests.iter().filter(|c| c.block_entity == "minecraft:dispenser").count();
+    vec![text::colored(format!("Built {title} here: {} blocks, {wardens} wardens, {traps} trap dispensers, {} chests ({unfilled} left unfilled).", b.blocks.len(), b.chests.len() - traps), GREY)]
+}
+
+/// Trap plates sprung lately, and the tick each rearms.
+static SPRUNG: Mutex<Vec<([i32; 3], u64)>> = Mutex::new(Vec::new());
+
+/// A Great Delve's traps: a player stepping on a trap plate (a stone plate over a dispenser
+/// facing up, as the delve builds them) is shot at from murder holes in the ceiling. Done here
+/// rather than by redstone: an arrow from beneath passes through whoever stands on the plate.
+fn spring_traps(host: &mut dyn ServerHost, tick: u64) {
+    let Some(level) = overworld(host) else { return };
+    let players: Vec<(PlayerRef, [f64; 3])> =
+        level.online_players(host).unwrap_or_default().into_iter().filter_map(|p| Some((p, p.entity().position(host)?))).collect();
+    let mut sprung = SPRUNG.lock().unwrap_or_else(|e| e.into_inner());
+    sprung.retain(|(_, until)| *until > tick);
+    for (p, pos) in players {
+        if pos[1] > (dungeon::FLOOR_Y + 3) as f64 || matches!(p.game_mode(host), Some(mod_api::GameMode::Creative | mod_api::GameMode::Spectator)) {
+            continue;
+        }
+        let feet = [pos[0].floor() as i32, pos[1].floor() as i32, pos[2].floor() as i32];
+        let is = |host: &dyn ServerHost, at: [i32; 3], what: &str| level.block_state(host, at).and_then(|s| host.block_state_string(s)).is_some_and(|s| s.starts_with(what));
+        let below = [feet[0], feet[1] - 1, feet[2]];
+        if !is(host, feet, "minecraft:stone_pressure_plate") || !is(host, below, "minecraft:dispenser") || sprung.iter().any(|(at, _)| *at == feet) {
+            continue;
+        }
+        sprung.push((feet, tick + 50));
+        // Bolts from murder holes in the ceiling (always inside the corridor).
+        for (dx, dz) in [(-0.25, 0.2), (0.25, -0.2)] {
+            let from = [pos[0] + dx, pos[1] + 2.6, pos[2] + dz];
+            let motion: [f64; 3] = [0.0, -1.8, 0.0];
+            let nbt: Compound = [
+                ("Motion".into(), Tag::List(motion.iter().map(|v| Tag::Double(v.to_bits())).collect())),
+                ("pickup".into(), Tag::Byte(0)),
+                ("damage".into(), Tag::Double(3.0f64.to_bits())),
+            ]
+            .into();
+            // Spawned at the level's tick (summoning needs a level in place).
+            session::lock().spawns.push(session::PendingSpawn { dimension: OVERWORLD.into(), kind: "minecraft:arrow", pos: from, nbt });
+        }
+        level.play_sound(host, "minecraft:block.dispenser.launch", pos, SoundSource::Hostile, 1.0, 1.2);
+    }
+}
+
+/// A warden's body: a named, tougher guard (three times the health, and armour; its own weapon
+/// is hit enough: a raised attack on top of a vindicator's axe killed a player in a blink).
 pub fn elite_nbt(kind: &str) -> Compound {
     let title = dungeon::Theme::ALL.iter().find(|t| t.warden() == kind).map_or("Warden", |t| t.warden_title());
     let attribute = |id: &str, base: f64| Tag::Compound([("id".into(), Tag::String(id.into())), ("base".into(), Tag::Double(base.to_bits()))].into());
@@ -255,9 +344,9 @@ pub fn elite_nbt(kind: &str) -> Compound {
         ("CustomNameVisible".into(), Tag::Byte(1)),
         (
             "attributes".into(),
-            Tag::List(vec![attribute("minecraft:max_health", 70.0), attribute("minecraft:armor", 8.0), attribute("minecraft:attack_damage", 9.0), attribute("minecraft:knockback_resistance", 0.5)]),
+            Tag::List(vec![attribute("minecraft:max_health", 60.0), attribute("minecraft:armor", 6.0), attribute("minecraft:knockback_resistance", 0.5)]),
         ),
-        ("Health".into(), Tag::Float(70f32.to_bits())),
+        ("Health".into(), Tag::Float(60f32.to_bits())),
         ("Tags".into(), Tag::List(vec![Tag::String("rpg_warden".into())])),
     ]
     .into()

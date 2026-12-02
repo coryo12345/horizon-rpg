@@ -26,6 +26,7 @@ pub fn register(event: &mut RegisterCommandsEvent<'_>) {
         Command::op("rpg tome <spell:word> [tier:integer]", ADMIN),
         Command::op("rpg mana [target:player]", ADMIN),
         Command::op("rpg lineup", ADMIN),
+        Command::op("rpg stampdelve", ADMIN),
         Command::op("rpg artifact <artifact:word>", ADMIN),
         Command::new("rpg artifacts"),
         Command::new("rpg reputation"),
@@ -58,6 +59,10 @@ pub fn run(host: &mut dyn ServerHost, event: &mut RunModCommandEvent<'_>) -> Flo
         Some("artifact") => match (source_player, cmd.argument("artifact")) {
             (Some(p), Some(CommandArgumentValue::String(k))) => super::artifacts::admin_grant(host, p, &k.to_lowercase()),
             _ => help(),
+        },
+        Some("stampdelve") => match source_player {
+            Some(p) => super::delves::stamp(host, p),
+            None => help(),
         },
         Some("lineup") => match source_player {
             Some(p) => super::npc::lineup(host, p),
